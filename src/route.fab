@@ -213,3 +213,104 @@ fn parse_form(string body) → map<string, string> {
     }
     return out
 }
+
+fn is_valid_host_chars(string s) → bool {
+    if s.length() ≡ 0 then return false
+    let string allowed ← "0123456789abcdefghijklmnopqrstuvwxyz.-:[]:"
+    let int n ← s.length()
+    for exclusive n let i {
+        let string ch ← s.slice(i, i + 1) ⊥ ""
+        if ch.length() ≢ 1 or ¬ allowed.contains(ch) then return false
+    }
+    return true
+}
+
+fn strip_default_port(string scheme, string authority) → string {
+    if scheme ≡ "https" and authority.ends_with(":443") {
+        return authority.slice(0, authority.length() - 4) ⊥ authority
+    }
+    if scheme ≡ "http" and authority.ends_with(":80") {
+        return authority.slice(0, authority.length() - 3) ⊥ authority
+    }
+    return authority
+}
+
+fn is_loopback_authority(string authority) → bool {
+    if authority ≡ "localhost" or authority ≡ "127.0.0.1" or authority ≡ "[::1]" then return true
+    if authority.starts_with("localhost:") or authority.starts_with("127.0.0.1:") or authority.starts_with("[::1]:") {
+        return true
+    }
+    return false
+}
+
+# Fail-closed same-origin check for CSRF mitigation alongside SameSite cookies.
+# Accepts only exact `https://<host>` (case-insensitive, default :443 normalized),
+# plus `http://<host>` strictly for loopback hosts when `allow_http_local` is true.
+# Rejects missing/null/malformed origins, paths, query/fragment, userinfo (`@`),
+# and cross-origin hosts or ports.
+@ public
+fn same_origin_check(string origin, string host, bool allow_http_local) → bool {
+    let string raw_host ← host.trim().lowercase()
+    let string raw_origin ← origin.trim().lowercase()
+    if raw_host.length() ≡ 0 or raw_origin.length() ≡ 0 then return false
+    if ¬ is_valid_host_chars(raw_host) then return false
+
+    mut string scheme ← ""
+    mut string authority ← ""
+    if raw_origin.starts_with("https://") {
+        scheme ← "https"
+        authority ← raw_origin.slice(8, raw_origin.length()) ⊥ ""
+    } elif raw_origin.starts_with("http://") {
+        if ¬ allow_http_local then return false
+        scheme ← "http"
+        authority ← raw_origin.slice(7, raw_origin.length()) ⊥ ""
+    } else {
+        return false
+    }
+
+    if ¬ is_valid_host_chars(authority) then return false
+    if scheme ≡ "http" and ¬ is_loopback_authority(authority) then return false
+
+    let string norm_origin_host ← strip_default_port(scheme, authority)
+    let string norm_req_host ← strip_default_port(scheme, raw_host)
+    return norm_origin_host ≡ norm_req_host
+}
+
+fn extract_origin_from_url(string url) → string {
+    let string trimmed ← url.trim()
+    mut int prefix_len ← 0
+    if trimmed.lowercase().starts_with("https://") {
+        prefix_len ← 8
+    } elif trimmed.lowercase().starts_with("http://") {
+        prefix_len ← 7
+    } else {
+        return ""
+    }
+    let string rest ← trimmed.slice(prefix_len, trimmed.length()) ⊥ ""
+    mut int end_idx ← rest.length()
+    for from ["/", "?", "#"] let delim {
+        let int pos ← first_index_of(rest, delim)
+        if pos ≽ 0 and pos ≺ end_idx {
+            end_idx ← pos
+        }
+    }
+    let string auth ← rest.slice(0, end_idx) ⊥ ""
+    if auth.length() ≡ 0 then return ""
+    let string scheme_prefix ← trimmed.slice(0, prefix_len) ⊥ ""
+    return "§§"(scheme_prefix, auth)
+}
+
+# Validate an HTTP mutation request using `Origin` (preferred) or `Referer`
+# fallback when `Origin` is absent. Never falls through to `Referer` if `Origin`
+# is present and fails validation. Fails closed when both headers are empty.
+@ public
+fn same_origin_request(string origin, string referer, string host, bool allow_http_local) → bool {
+    if origin.trim().length() ≻ 0 {
+        return same_origin_check(origin, host, allow_http_local)
+    }
+    if referer.trim().length() ≻ 0 {
+        let string derived ← extract_origin_from_url(referer)
+        return same_origin_check(derived, host, allow_http_local)
+    }
+    return false
+}

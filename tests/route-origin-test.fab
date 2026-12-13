@@ -1,0 +1,49 @@
++++ toml
+locale = "en"
+
++++ faber
+# Unit tests for pagina:route same_origin_check and same_origin_request (CSRF protection).
+
+import from "norma:console"
+import from "pagina:route"
+
+fn assert_eq(string label, bool actual, bool expected) → void {
+    if actual ≢ expected {
+        panic "FAIL §: got § expected §"(label, actual, expected)
+    }
+}
+
+main {
+    # Valid HTTPS same-origin (exact, case-insensitive, default :443 normalized)
+    assert_eq("https exact", route.same_origin_check("https://app.example.com", "app.example.com", false), true)
+    assert_eq("https case-insensitive", route.same_origin_check("HTTPS://APP.EXAMPLE.COM", "app.example.com", false), true)
+    assert_eq("https default port 443", route.same_origin_check("https://app.example.com:443", "app.example.com", false), true)
+    assert_eq("https explicit custom port", route.same_origin_check("https://app.example.com:8443", "app.example.com:8443", false), true)
+
+    # Loopback HTTP only when allow_http_local is true
+    assert_eq("http localhost allowed", route.same_origin_check("http://localhost:4321", "localhost:4321", true), true)
+    assert_eq("http 127.0.0.1 allowed", route.same_origin_check("http://127.0.0.1:4321", "127.0.0.1:4321", true), true)
+    assert_eq("http ::1 allowed", route.same_origin_check("http://[::1]:4321", "[::1]:4321", true), true)
+    assert_eq("http localhost rejected when disabled", route.same_origin_check("http://localhost:4321", "localhost:4321", false), false)
+    assert_eq("http remote rejected even when allow_http_local", route.same_origin_check("http://app.example.com", "app.example.com", true), false)
+
+    # Cross-origin, port mismatch, and malformed origins rejected (fail closed)
+    assert_eq("cross-origin host", route.same_origin_check("https://evil.example", "app.example.com", false), false)
+    assert_eq("subdomain mismatch", route.same_origin_check("https://evil.app.example.com", "app.example.com", false), false)
+    assert_eq("port mismatch", route.same_origin_check("https://app.example.com:8443", "app.example.com", false), false)
+    assert_eq("null origin string", route.same_origin_check("null", "app.example.com", true), false)
+    assert_eq("empty origin", route.same_origin_check("", "app.example.com", true), false)
+    assert_eq("empty host", route.same_origin_check("https://app.example.com", "", true), false)
+    assert_eq("path in origin rejected", route.same_origin_check("https://app.example.com/runs", "app.example.com", false), false)
+    assert_eq("userinfo in origin rejected", route.same_origin_check("https://user@app.example.com", "app.example.com", false), false)
+    assert_eq("prefix attack rejected", route.same_origin_check("https://app.example.com.evil.test", "app.example.com", false), false)
+
+    # same_origin_request: Origin preferred, Referer fallback only when Origin absent
+    assert_eq("req valid origin", route.same_origin_request("https://app.example.com", "", "app.example.com", false), true)
+    assert_eq("req invalid origin never falls back to valid referer", route.same_origin_request("https://evil.example", "https://app.example.com/settings", "app.example.com", false), false)
+    assert_eq("req valid referer fallback", route.same_origin_request("", "https://app.example.com/repositories?repo=1", "app.example.com", false), true)
+    assert_eq("req cross-origin referer rejected", route.same_origin_request("", "https://evil.example/form", "app.example.com", false), false)
+    assert_eq("req both headers missing rejected", route.same_origin_request("", "", "app.example.com", true), false)
+
+    console.out ⇇ "route-origin-test: PASS\n"
+}

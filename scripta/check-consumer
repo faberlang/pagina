@@ -91,4 +91,9 @@ if [[ "$actual" != "$expected" ]]; then
   exit 1
 fi
 
+if ! "$FABER_BIN" run --library-home "$LIBRARY_HOME" "$ROOT/tests/route-origin-test.fab" | grep -q "route-origin-test: PASS"; then
+  echo "check-consumer: route-origin-test.fab failed" >&2
+  exit 1
+fi
+
 echo "check-consumer: green"
