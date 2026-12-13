@@ -95,3 +95,11 @@ jobs:
           # Ubuntu 24.04 blocks Chrome's user-namespace sandbox for unprivileged users.
           CHROME_FLAGS: --no-sandbox
         run: ./scripta/check-apps
+
+      - name: Check and drive the WebAssembly browser path (check-wasm)
+        if: ${{ !cancelled() && env.FABER_BIN != '' }}
+        working-directory: libs/pagina
+        env:
+          PAGINA_BROWSER: "1"
+          CHROME_FLAGS: --no-sandbox
+        run: ./scripta/check-wasm
