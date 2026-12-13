@@ -9,7 +9,7 @@ entry = "latin-consumer.fab"
 
 [build]
 kind = "bin"
-target = "python"
+target = "clif"
 
 [locale]
 locale = "la"
