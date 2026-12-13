@@ -160,6 +160,9 @@ union View {
     },
     Fragment {
         list<View> children
+    },
+    RawSvg {
+        string markup
     }
 }
 
@@ -232,6 +235,24 @@ fn node(string tag_name, list<Attribute> attributes, list<View> children) → Vi
 @ public
 fn marked(string identity, string tag_name, list<Attribute> attributes, list<View> children) → View {
     return element_full(new_identity(identity), html_space(), tag_name, attributes, [], children)
+}
+
+@ public
+fn void_node(string tag_name, list<Attribute> attributes) → View {
+    return element_full(null, html_space(), tag_name, attributes, [], [])
+}
+
+@ public
+fn svg_node(string tag_name, list<Attribute> attributes, list<View> children) → View {
+    return element_full(null, svg_space(), tag_name, attributes, [], children)
+}
+
+# Explicit, fail-closed inline SVG artwork slot. Validated at serialization
+# time to start with `<svg`, end with `</svg>`, and contain no `<script` or
+# `javascript:` payload.
+@ public
+fn inline_svg(string markup) → View {
+    return variant RawSvg { markup = markup }
 }
 
 # ---------------------------------------------------------------------------
@@ -323,10 +344,24 @@ fn serialize_ns(Space space) → string {
 # string is safe once escaped — policy (a)2). Invalid input NEVER emits
 # markup: html_view returns null (no output at all), never partial markup.
 @ public
+fn valid_inline_svg(string markup) → bool {
+    let string trimmed ← markup.trim()
+    if ¬ trimmed.starts_with("<svg") then return false
+    if ¬ trimmed.ends_with("</svg>") then return false
+    let string lowered ← trimmed.lowercase()
+    if lowered.contains("<script") then return false
+    if lowered.contains("javascript:") then return false
+    return true
+}
+
+@ public
 fn validate_tree(View v) → bool {
     match v {
         case TextNode let value {
             return true
+        }
+        case RawSvg let markup {
+            return valid_inline_svg(markup)
         }
         case Fragment let children {
             for from children let child {
@@ -391,6 +426,9 @@ fn serialize_view(View v) → string {
         case TextNode let value {
             return escape(value, false)
         }
+        case RawSvg let markup {
+            return markup
+        }
         case Fragment let children {
             mut string accum ← ""
             for from children let child {
@@ -425,6 +463,31 @@ fn serialize_view(View v) → string {
 fn html_view(View v) → string ∪ none {
     if ¬ validate_tree(v) then return null
     return serialize_view(v)
+}
+
+# Full HTML5 document value (`<!doctype html><html lang="...">...</html>`).
+@ public
+class Document {
+    mut string lang
+    mut list<View> head
+    mut list<Attribute> body_attrs
+    mut list<View> body
+}
+
+@ public
+fn document(string lang, list<View> head, list<Attribute> body_attrs, list<View> body) → Document {
+    return Document { lang = lang, head = head, body_attrs = body_attrs, body = body }
+}
+
+@ public
+fn html_document(Document doc) → string ∪ none {
+    let View root ← node("html", [attr("lang", doc.lang)], [
+        node("head", [], doc.head),
+        node("body", doc.body_attrs, doc.body)
+    ])
+    let string ∪ none rendered ← html_view(root)
+    if rendered ≡ null then return null
+    return "<!doctype html>" + (rendered coalesce "")
 }
 
 # ---------------------------------------------------------------------------

@@ -143,5 +143,28 @@ main {
     ]))
     assert det_b ≡ det_arbor
 
+    # --- full HTML5 document + void_node + svg_node + fail-closed inline_svg ---
+    let string doc_out ← pagina.html_document(pagina.document(
+        "en",
+        [
+            pagina.void_node("meta", [ pagina.attr("charset", "utf-8") ]),
+            pagina.node("title", [], [ pagina.text_view("A & B") ])
+        ],
+        [ pagina.attr("data-theme", "black") ],
+        [
+            pagina.node("main", [], [
+                pagina.svg_node("svg", [ pagina.attr("viewBox", "0 0 10 10") ], []),
+                pagina.inline_svg(«<svg viewBox="0 0 4 4"><rect width="4" height="4"/></svg>»)
+            ])
+        ]
+    )) coalesce ""
+    assert doc_out ≡ «<!doctype html><html lang="en"><head><meta charset="utf-8"><title>A &amp; B</title></head><body data-theme="black"><main><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"></svg><svg viewBox="0 0 4 4"><rect width="4" height="4"/></svg></main></body></html>»
+
+    # Fail-closed inline_svg rejects non-SVG markup and embedded script tags.
+    assert pagina.html_view(pagina.inline_svg("<div>nope</div>")) ≡ null
+    assert pagina.html_view(pagina.inline_svg("<svg><script>alert(1)</script></svg>")) ≡ null
+    assert pagina.html_view(pagina.inline_svg(«<svg><a href="javascript:alert(1)"></a></svg>»)) ≡ null
+    assert pagina.html_document(pagina.document("en", [ pagina.node("meta", [], [ pagina.text_view("bad") ]) ], [], [])) ≡ null
+
     print "serializer exempla ready"
 }
