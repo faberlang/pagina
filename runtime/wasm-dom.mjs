@@ -15,6 +15,54 @@ function isSafeRelativeHref(raw) {
   return true;
 }
 
+const UNSAFE_TAGS = new Set([
+  "script",
+  "iframe",
+  "object",
+  "embed",
+  "style",
+  "link",
+  "meta",
+  "base",
+  "template",
+  "foreignobject",
+]);
+
+function isSafeTagName(raw) {
+  if (typeof raw !== "string" || raw.length === 0 || raw.length > 32) return false;
+  if (!/^[a-z][a-z0-9-]*$/.test(raw)) return false;
+  return !UNSAFE_TAGS.has(raw);
+}
+
+function resolveJsonPath(rawJson, path) {
+  let current;
+  try {
+    current = JSON.parse(String(rawJson ?? ""));
+  } catch {
+    return { found: false, value: undefined };
+  }
+  const clean = String(path ?? "");
+  if (clean === "") return { found: true, value: current };
+  const parts = clean.split(".");
+  for (const seg of parts) {
+    if (current === null || current === undefined) return { found: false, value: undefined };
+    if (Array.isArray(current)) {
+      if (!/^\d+$/.test(seg)) return { found: false, value: undefined };
+      const idx = Number(seg);
+      if (idx < 0 || idx >= current.length) return { found: false, value: undefined };
+      current = current[idx];
+    } else if (typeof current === "object") {
+      if (!Object.prototype.hasOwnProperty.call(current, seg)) {
+        return { found: false, value: undefined };
+      }
+      current = current[seg];
+    } else {
+      return { found: false, value: undefined };
+    }
+  }
+  return { found: true, value: current };
+}
+
 function parseBoolArg(raw) {
   const s = String(raw ?? "").toLowerCase();
   return s === "1" || s === "true" || s === "yes";
@@ -71,6 +119,17 @@ export function createBrowserRoutes(root, answer, { win = globalThis.window, fet
     if (raw === ":root") return doc?.documentElement ?? null;
     if (raw === ":body") return doc?.body ?? null;
     return root?.querySelector?.(raw) ?? null;
+  }
+
+  function dropHandle(target) {
+    if (typeof target === "number") {
+      nodes.delete(target);
+      return;
+    }
+    const raw = String(target ?? "");
+    if (/^\d+$/.test(raw)) {
+      nodes.delete(Number(raw));
+    }
   }
 
   function attachListener(el, eventName, route, payloadSpec) {
@@ -149,6 +208,81 @@ export function createBrowserRoutes(root, answer, { win = globalThis.window, fet
     "runtime:dom_style_set": ([target, prop, value]) => {
       const el = resolveTarget(target);
       if (el?.style) el.style.setProperty(String(prop ?? ""), String(value ?? ""));
+    },
+
+    // --- DOM subtree creation & patching ---
+    "runtime:dom_create": (arg) => {
+      const parts = Array.isArray(arg) ? arg : [arg];
+      const tag = String(parts[0] ?? "");
+      if (!isSafeTagName(tag)) {
+        throw new Error(`unsafe element tag rejected: ${tag}`);
+      }
+      if (!doc || typeof doc.createElement !== "function") return 0;
+      const el = doc.createElement(tag);
+      if (parts.length >= 2 && parts[1] !== undefined && parts[1] !== null && parts[1] !== "") {
+        el.textContent = String(parts[1]);
+      }
+      if (parts.length >= 3 && parts[2] !== undefined && parts[2] !== null && parts[2] !== "") {
+        el.className = String(parts[2]);
+      }
+      return registerNode(el);
+    },
+    "runtime:dom_append": ([parentTarget, childTarget]) => {
+      const parent = resolveTarget(parentTarget);
+      const child = resolveTarget(childTarget);
+      if (parent && child && parent !== child && typeof parent.appendChild === "function") {
+        parent.appendChild(child);
+      }
+    },
+    "runtime:dom_remove": (target) => {
+      const el = resolveTarget(target);
+      if (el) {
+        if (typeof el.remove === "function") {
+          el.remove();
+        } else if (el.parentNode && typeof el.parentNode.removeChild === "function") {
+          el.parentNode.removeChild(el);
+        }
+      }
+      dropHandle(target);
+    },
+    "runtime:dom_replace_children": (arg) => {
+      const parts = Array.isArray(arg) ? arg : [arg];
+      const parent = resolveTarget(parts[0]);
+      if (!parent) return;
+      const children = [];
+      for (let i = 1; i < parts.length; i += 1) {
+        const child = resolveTarget(parts[i]);
+        if (child && child !== parent) children.push(child);
+      }
+      if (typeof parent.replaceChildren === "function") {
+        parent.replaceChildren(...children);
+        return;
+      }
+      while (parent.firstChild && typeof parent.removeChild === "function") {
+        parent.removeChild(parent.firstChild);
+      }
+      for (const child of children) {
+        if (typeof parent.appendChild === "function") parent.appendChild(child);
+      }
+    },
+
+    // --- JSON path extraction ---
+    "runtime:json_get": ([jsonText, path]) => {
+      const hit = resolveJsonPath(jsonText, path);
+      if (!hit.found || hit.value === null || hit.value === undefined) return "";
+      if (typeof hit.value === "object") return JSON.stringify(hit.value);
+      return String(hit.value);
+    },
+    "runtime:json_len": ([jsonText, path]) => {
+      const hit = resolveJsonPath(jsonText, path);
+      if (!hit.found || hit.value === null || hit.value === undefined) return 0;
+      if (Array.isArray(hit.value)) return hit.value.length;
+      if (typeof hit.value === "object") return Object.keys(hit.value).length;
+      return 0;
+    },
+    "runtime:json_has": ([jsonText, path]) => {
+      const hit = resolveJsonPath(jsonText, path);
+      return Boolean(hit.found && hit.value !== null && hit.value !== undefined);
     },
 
     // --- DOM events -> Wasm @ answer routes ---
@@ -243,4 +377,4 @@ export async function bootWasmApp(wasmUrl, { root = globalThis.document, onDiagn
   return inst;
 }
 
-export { isSafeRelativeHref };
+export { isSafeRelativeHref, isSafeTagName };

@@ -2,14 +2,14 @@
 locale = "en"
 
 +++ faber
-# Route-backed browser DOM, event, storage, state, and HTTP facade for
-# WebAssembly 1.0 browser apps paired with `runtime/wasm-dom.mjs`.
+# Route-backed browser DOM, subtree, event, storage, state, HTTP, and JSON
+# facade for WebAssembly 1.0 browser apps paired with `runtime/wasm-dom.mjs`.
 #
 # Every function lowers to Faber's native `call 'runtime:*'` protocol with
 # zero TypeScript or `@ external` host bindings. Targets accept either a CSS
-# selector (e.g. `".count"`, `":body"`) or a decimal node handle (`«§»(handle)`).
+# selector (e.g. `".count"`, `":body"`) or a decimal node handle (`"§"(handle)`).
 
-# --- DOM queries ---
+# --- DOM queries ------------------------------------------------------
 
 @ public
 fn dom_document_element() → int {
@@ -41,7 +41,8 @@ fn dom_all_in(string parent, string selector) → list<int> {
     return call 'runtime:dom_all_in' ([parent, selector]) ↦ list<int>
 }
 
-# --- DOM reads & mutations ---
+# --- DOM reads & mutations --------------------------------------------
+
 @ public
 fn dom_text_get(string target) → string {
     return call 'runtime:dom_text_get' (target) ↦ string
@@ -112,7 +113,46 @@ fn dom_style_set(string target, string prop, string value) → void {
     return call 'runtime:dom_style_set' ([target, prop, value]) ↦ void
 }
 
-# --- DOM events -> Wasm @ answer routes ---
+# --- DOM subtree creation & patching ----------------------------------
+
+@ public
+fn dom_create(string tag, string text) → int {
+    return call 'runtime:dom_create' ([tag, text]) ↦ int
+}
+
+@ public
+fn dom_create_with_class(string tag, string text, string class_name) → int {
+    return call 'runtime:dom_create' ([tag, text, class_name]) ↦ int
+}
+
+@ public
+fn dom_append(string parent, string child) → void {
+    return call 'runtime:dom_append' ([parent, child]) ↦ void
+}
+
+@ public
+fn dom_remove(string target) → void {
+    return call 'runtime:dom_remove' (target) ↦ void
+}
+
+@ public
+fn dom_clear(string parent) → void {
+    return call 'runtime:dom_replace_children' ([parent]) ↦ void
+}
+
+@ public
+fn dom_replace_children(string parent, list<string> children) → void {
+    mut list<string> args ← [parent]
+
+    for from children let child {
+        args.append(child)
+    }
+
+    return call 'runtime:dom_replace_children' (args) ↦ void
+}
+
+# --- DOM events -> Wasm @ answer routes -------------------------------
+
 @ public
 fn dom_listen(string target, string event_name, string route) → void {
     return call 'runtime:dom_listen' ([target, event_name, route]) ↦ void
@@ -128,7 +168,8 @@ fn dom_listen_all(string selector, string event_name, string route, string paylo
     return call 'runtime:dom_listen_all' ([selector, event_name, route, payload_spec]) ↦ void
 }
 
-# --- Navigation & storage ---
+# --- Navigation & storage ---------------------------------------------
+
 @ public
 fn dom_navigate(string href) → void {
     return call 'runtime:dom_navigate' (href) ↦ void
@@ -149,7 +190,8 @@ fn storage_set(string key, string value) → void {
     return call 'runtime:storage_set' ([key, value]) ↦ void
 }
 
-# --- Ephemeral host state ---
+# --- Ephemeral host state ---------------------------------------------
+
 @ public
 fn state_get_int(string key) → int {
     return call 'runtime:state_get_int' (key) ↦ int
@@ -170,7 +212,8 @@ fn state_set_text(string key, string val) → void {
     return call 'runtime:state_set_text' ([key, val]) ↦ void
 }
 
-# --- Non-blocking HTTP fetch -> @ answer callback ---
+# --- Non-blocking HTTP fetch -> @ answer callback ---------------------
+
 @ public
 fn http_send(string url, string method, string body, string done_route) → void {
     return call 'runtime:http_send' ([url, method, body, done_route]) ↦ void
@@ -179,4 +222,21 @@ fn http_send(string url, string method, string body, string done_route) → void
 @ public
 fn http_get(string url, string done_route) → void {
     return call 'runtime:http_send' ([url, "GET", "", done_route]) ↦ void
+}
+
+# --- JSON path extraction ---------------------------------------------
+
+@ public
+fn json_get(string payload, string path) → string {
+    return call 'runtime:json_get' ([payload, path]) ↦ string
+}
+
+@ public
+fn json_len(string payload, string path) → int {
+    return call 'runtime:json_len' ([payload, path]) ↦ int
+}
+
+@ public
+fn json_has(string payload, string path) → bool {
+    return call 'runtime:json_has' ([payload, path]) ↦ bool
 }

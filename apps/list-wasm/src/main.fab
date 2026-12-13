@@ -1,0 +1,77 @@
++++ toml
+locale = "en"
+
++++ faber
+# Pure Faber -> WebAssembly 1.0 list app demonstrating `pagina:wasm` HTTP fetch,
+# JSON extraction (`json_len`, `json_get`, `json_has`), and DOM subtree patching
+# (`dom_create_with_class`, `dom_replace_children`, `dom_append`, `dom_remove`, `dom_clear`).
+
+import from "pagina:wasm"
+
+fn render_from_json(string body) → void {
+    let string title ← wasm.json_get(body, "title")
+    let int total ← wasm.json_len(body, "items")
+    wasm.dom_text_set(".title", title)
+    wasm.state_set_int("next_seq", total + 1)
+
+    mut list<string> handles ← []
+
+    for range 0 ‥ total let i {
+        let string name ← wasm.json_get(body, "items.§.name"(i))
+        let string badge ← when wasm.json_has(body, "items.§.tag"(i)) then wasm.json_get(body, "items.§.tag"(i)) else "plain"
+        let int h ← wasm.dom_create_with_class("li", "§ [§]"(name, badge), "item")
+        handles.append("§"(h))
+    }
+
+    wasm.dom_replace_children(".items", handles)
+    wasm.dom_text_set(".status", "loaded §"(total))
+}
+
+@ answer 'list:loaded'
+fn on_loaded(string response) → void {
+    let list<string> parts ← response.split("\n")
+
+    if parts.length() ≺ 2 {
+        wasm.dom_text_set(".status", "error")
+        return
+    }
+
+    if parts[0] ≢ "200" {
+        wasm.dom_text_set(".status", "http §"(parts[0]))
+        return
+    }
+
+    render_from_json(parts[1])
+}
+
+@ answer 'list:add'
+fn on_add() → void {
+    let int seq ← wasm.state_get_int("next_seq")
+    wasm.state_set_int("next_seq", seq + 1)
+    let int h ← wasm.dom_create_with_class("li", "item-§ [new]"(seq), "item added")
+    wasm.dom_append(".items", "§"(h))
+    wasm.dom_text_set(".status", "added §"(seq))
+}
+
+@ answer 'list:drop_first'
+fn on_drop_first() → void {
+    let int first ← wasm.dom_query(".items li")
+
+    if first ≻ 0 {
+        wasm.dom_remove("§"(first))
+        wasm.dom_text_set(".status", "dropped")
+    }
+}
+
+@ answer 'list:clear'
+fn on_clear() → void {
+    wasm.dom_clear(".items")
+    wasm.dom_text_set(".status", "cleared")
+}
+
+main {
+    wasm.dom_listen(«[data-pagina="add"]», "click", "list:add")
+    wasm.dom_listen(«[data-pagina="drop"]», "click", "list:drop_first")
+    wasm.dom_listen(«[data-pagina="clear"]», "click", "list:clear")
+    wasm.http_get("./items.json", "list:loaded")
+}
