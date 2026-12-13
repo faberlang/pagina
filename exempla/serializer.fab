@@ -143,5 +143,37 @@ main {
     ]))
     assert det_b ≡ det_arbor
 
+    # --- full HTML5 document + void_node + svg_node + allowlisted parse_svg ---
+    let pagina.View ∪ none parsed_svg ← pagina.parse_svg(«<svg viewBox="0 0 4 4"><rect width="4" height="4"/></svg>»)
+    assert parsed_svg ≢ null
+    let pagina.View svg_view ← parsed_svg coalesce pagina.fragment_view([])
+    let string doc_out ← pagina.html_document(pagina.document(
+        "en",
+        [
+            pagina.void_node("meta", [ pagina.attr("charset", "utf-8") ]),
+            pagina.node("title", [], [ pagina.text_view("A & B") ])
+        ],
+        [ pagina.attr("data-theme", "black") ],
+        [
+            pagina.node("main", [], [
+                pagina.svg_node("svg", [ pagina.attr("viewBox", "0 0 10 10") ], []),
+                svg_view
+            ])
+        ]
+    )) coalesce ""
+    assert doc_out ≡ «<!doctype html><html lang="en"><head><meta charset="utf-8"><title>A &amp; B</title></head><body data-theme="black"><main><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"></svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 4 4"><rect xmlns="http://www.w3.org/2000/svg" width="4" height="4"></rect></svg></main></body></html>»
+
+    # Fail-closed parse_svg rejects non-SVG roots, event handlers, breakout
+    # markup, disallowed tags, URL/entity-encoded javascript:, and unsafe styles.
+    assert pagina.parse_svg("<div>nope</div>") ≡ null
+    assert pagina.parse_svg("<svg><script>alert(1)</script></svg>") ≡ null
+    assert pagina.parse_svg(«<svg onload="alert(1)"></svg>») ≡ null
+    assert pagina.parse_svg("<svg onload=alert(1)></svg>") ≡ null
+    assert pagina.parse_svg("<svg></svg><img src=x onerror=alert(1)><svg></svg>") ≡ null
+    assert pagina.parse_svg(«<svg><a href="&#106;avascript:alert(1)"></a></svg>») ≡ null
+    assert pagina.parse_svg("<svg><foreignObject></foreignObject></svg>") ≡ null
+    assert pagina.parse_svg(«<svg style="background:url(javascript:alert(1))"></svg>») ≡ null
+    assert pagina.html_document(pagina.document("en", [ pagina.node("meta", [], [ pagina.text_view("bad") ]) ], [], [])) ≡ null
+
     print "serializer exempla ready"
 }

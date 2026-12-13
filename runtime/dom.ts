@@ -43,6 +43,8 @@ export type WebDomAction = {
 };
 export type WebDomActionHandler = (action: WebDomAction) => void;
 export type WebDomHashHandler = (hash: string) => void;
+export type WebDomScrollHandler = () => void;
+export type WebDomElementHandler = (element: WebDomElement) => void;
 export type WebDomInputHandler = (element: WebDomElement, value: string) => void;
 export type WebDomSubmitHandler = (form: WebDomElement) => void;
 export type WebDomFrameState = {
@@ -423,6 +425,86 @@ export function webDomOnHash(handler: WebDomHashHandler): WebDomSubscription {
   const listener = (): void => handler(webDomLocationHash());
   globalThis.addEventListener("hashchange", listener);
   return rememberSubscription(() => globalThis.removeEventListener("hashchange", listener));
+}
+
+export function webDomAttrGet(element: WebDomElement, name: string): string {
+  return element.getAttribute(name) ?? "";
+}
+
+export function webDomTextGet(element: WebDomElement): string {
+  return element.textContent ?? "";
+}
+
+export function webDomStyleSet(element: WebDomElement, property: string, value: string): void {
+  if ("style" in element) {
+    (element as HTMLElement).style.setProperty(property, value);
+  }
+}
+
+export function webDomDocumentElement(): WebDomElement {
+  return document.documentElement;
+}
+
+export function webDomBody(): WebDomElement {
+  return document.body;
+}
+
+export function webDomParentElement(element: WebDomElement): WebDomElement | null {
+  return element.parentElement;
+}
+
+export function webDomQueryAllIn(element: WebDomElement, selector: string): WebDomElement[] {
+  return Array.from(element.querySelectorAll(selector));
+}
+
+export function webDomRectTop(element: WebDomElement): number {
+  return element.getBoundingClientRect().top;
+}
+
+export function webDomViewportHeight(): number {
+  return window.innerHeight;
+}
+
+export function webDomPrefersReducedMotion(): boolean {
+  if (typeof window.matchMedia !== "function") {
+    return false;
+  }
+  return window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+}
+
+export function webDomOnScroll(handler: WebDomScrollHandler): WebDomSubscription {
+  const listener = (): void => handler();
+  window.addEventListener("scroll", listener, { passive: true });
+  return rememberSubscription(() => window.removeEventListener("scroll", listener));
+}
+
+export function webDomOnIntersect(
+  element: WebDomElement,
+  threshold: number,
+  rootMargin: string,
+  once: boolean,
+  handler: WebDomElementHandler,
+): WebDomSubscription {
+  if (typeof IntersectionObserver !== "function") {
+    handler(element);
+    return rememberSubscription(() => {});
+  }
+  const observer = new IntersectionObserver(
+    (entries) => {
+      for (const entry of entries) {
+        if (!entry.isIntersecting) {
+          continue;
+        }
+        handler(entry.target);
+        if (once) {
+          observer.unobserve(entry.target);
+        }
+      }
+    },
+    { threshold, rootMargin },
+  );
+  observer.observe(element);
+  return rememberSubscription(() => observer.disconnect());
 }
 
 export function webDomPreventDefault(event: WebDomEvent): WebDomEvent {

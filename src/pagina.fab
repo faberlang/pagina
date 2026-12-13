@@ -234,6 +234,197 @@ fn marked(string identity, string tag_name, list<Attribute> attributes, list<Vie
     return element_full(new_identity(identity), html_space(), tag_name, attributes, [], children)
 }
 
+@ public
+fn void_node(string tag_name, list<Attribute> attributes) → View {
+    return element_full(null, html_space(), tag_name, attributes, [], [])
+}
+
+@ public
+fn svg_node(string tag_name, list<Attribute> attributes, list<View> children) → View {
+    return element_full(null, svg_space(), tag_name, attributes, [], children)
+}
+
+# ---------------------------------------------------------------------------
+# Strict allowlisted static-SVG parser — turns trusted static SVG artwork
+# into ordinary typed `ElementNode(Space.svg, ...)` / `TextNode` values so
+# `View` remains strictly raw-markup-free (policy (a)). Fail-closed: returns
+# null on any disallowed tag, event-handler or URL attribute, unsafe style
+# value, unquoted attribute, comment/PI/CDATA, mismatched tag, or trailing
+# markup outside the single `<svg>...</svg>` root.
+# ---------------------------------------------------------------------------
+
+class SvgCursor {
+    let string src
+    mut int pos
+}
+
+fn svg_is_ws(string ch) → bool {
+    return ch ≡ " " or ch ≡ "\t" or ch ≡ "\n" or ch ≡ "\r"
+}
+
+fn svg_skip_ws(mut SvgCursor c) → void {
+    let int n ← c.src.length()
+    for ∞ while c.pos ≺ n {
+        let string ch ← c.src.slice(c.pos, c.pos + 1) ⊥ ""
+        if ¬ svg_is_ws(ch) then return
+        c.pos ← c.pos + 1
+    }
+}
+
+fn svg_peek(SvgCursor c) → string {
+    if c.pos ≽ c.src.length() then return ""
+    return c.src.slice(c.pos, c.pos + 1) ⊥ ""
+}
+
+fn svg_read_name(mut SvgCursor c) → string {
+    let int start ← c.pos
+    let int n ← c.src.length()
+    for ∞ while c.pos ≺ n {
+        let string ch ← c.src.slice(c.pos, c.pos + 1) ⊥ ""
+        if svg_is_ws(ch) or ch ≡ "=" or ch ≡ "/" or ch ≡ ">" or ch ≡ "<" then break
+        c.pos ← c.pos + 1
+    }
+    return c.src.slice(start, c.pos) ⊥ ""
+}
+
+fn svg_unescape_basic(string raw) → string {
+    return raw
+        .replace("&lt;", "<")
+        .replace("&gt;", ">")
+        .replace("&quot;", "§"('"'))
+        .replace("&apos;", "'")
+        .replace("&amp;", "&")
+}
+
+fn svg_allowed_tag(string tag) → bool {
+    let string allowed ← "svg g defs symbol clipPath mask pattern marker linearGradient radialGradient stop path rect circle ellipse line polyline polygon text tspan title desc"
+    return validate.in_group(tag, allowed)
+}
+
+fn svg_safe_style_value(string value) → bool {
+    let string lower_val ← value.lowercase()
+    if lower_val.contains("url") or lower_val.contains("expression") then return false
+    if lower_val.contains("javascript") or lower_val.contains("@import") then return false
+    return ¬ lower_val.contains("\\")
+}
+
+fn svg_allowed_attr(string name, string value) → bool {
+    if ¬ validate.valid_attribute_name(name) then return false
+    let string lower_name ← name.lowercase()
+    if lower_name.starts_with("on") then return false
+    if validate.in_group(lower_name, "href xlink:href src action formaction data") then return false
+    if lower_name ≡ "style" then return svg_safe_style_value(value)
+    return true
+}
+
+fn svg_read_quoted(mut SvgCursor c) → string ∪ none {
+    let string q ← svg_peek(c)
+    let string dq ← "§"('"')
+    if q ≢ dq and q ≢ "'" then return null
+    c.pos ← c.pos + 1
+    let int start ← c.pos
+    let int n ← c.src.length()
+    for ∞ while c.pos ≺ n {
+        let string ch ← c.src.slice(c.pos, c.pos + 1) ⊥ ""
+        if ch ≡ q {
+            let string raw ← c.src.slice(start, c.pos) ⊥ ""
+            c.pos ← c.pos + 1
+            return svg_unescape_basic(raw)
+        }
+        c.pos ← c.pos + 1
+    }
+    return null
+}
+
+fn svg_parse_attrs(mut SvgCursor c) → list<Attribute> ∪ none {
+    mut list<Attribute> attrs ← []
+    let int n ← c.src.length()
+    for ∞ while c.pos ≺ n {
+        svg_skip_ws(mut c)
+        let string ch ← svg_peek(c)
+        if ch ≡ ">" or ch ≡ "/" then return attrs
+        let string name ← svg_read_name(mut c)
+        if name.length() ≡ 0 then return null
+        svg_skip_ws(mut c)
+        if svg_peek(c) ≢ "=" then return null
+        c.pos ← c.pos + 1
+        svg_skip_ws(mut c)
+        let string ∪ none val ← svg_read_quoted(mut c)
+        if val ≡ null then return null
+        let string clean_val ← val coalesce ""
+        let string lower_name ← name.lowercase()
+        if lower_name ≡ "xmlns" or lower_name.starts_with("xmlns:") then continue
+        if ¬ svg_allowed_attr(name, clean_val) then return null
+        attrs.append(attr(name, clean_val))
+    }
+    return null
+}
+
+fn svg_parse_children(mut SvgCursor c, string closing_tag, int depth) → list<View> ∪ none {
+    mut list<View> children ← []
+    let int n ← c.src.length()
+    for ∞ while c.pos ≺ n {
+        if svg_peek(c) ≡ "<" {
+            let string next ← c.src.slice(c.pos + 1, c.pos + 2) ⊥ ""
+            if next ≡ "/" {
+                c.pos ← c.pos + 2
+                let string end_name ← svg_read_name(mut c)
+                svg_skip_ws(mut c)
+                if end_name ≢ closing_tag or svg_peek(c) ≢ ">" then return null
+                c.pos ← c.pos + 1
+                return children
+            }
+            let View ∪ none child ← svg_parse_element(mut c, depth + 1)
+            if child ≡ null then return null
+            children.append(child)
+        } else {
+            let int start ← c.pos
+            for ∞ while c.pos ≺ n and svg_peek(c) ≢ "<" {
+                c.pos ← c.pos + 1
+            }
+            let string raw_text ← c.src.slice(start, c.pos) ⊥ ""
+            children.append(text_view(svg_unescape_basic(raw_text)))
+        }
+    }
+    return null
+}
+
+fn svg_parse_element(mut SvgCursor c, int depth) → View ∪ none {
+    if depth ≻ 64 then return null
+    if svg_peek(c) ≢ "<" then return null
+    c.pos ← c.pos + 1
+    let string lead ← svg_peek(c)
+    if lead ≡ "!" or lead ≡ "?" or lead ≡ "/" then return null
+    let string tag ← svg_read_name(mut c)
+    if ¬ svg_allowed_tag(tag) then return null
+    let list<Attribute> ∪ none attrs ← svg_parse_attrs(mut c)
+    if attrs ≡ null then return null
+    if svg_peek(c) ≡ "/" {
+        c.pos ← c.pos + 1
+        if svg_peek(c) ≢ ">" then return null
+        c.pos ← c.pos + 1
+        return svg_node(tag, attrs, [])
+    }
+    if svg_peek(c) ≢ ">" then return null
+    c.pos ← c.pos + 1
+    let list<View> ∪ none children ← svg_parse_children(mut c, tag, depth)
+    if children ≡ null then return null
+    return svg_node(tag, attrs, children)
+}
+
+@ public
+fn parse_svg(string markup) → View ∪ none {
+    mut SvgCursor c ← SvgCursor { src ← markup, pos ← 0 }
+    svg_skip_ws(mut c)
+    let string head ← c.src.slice(c.pos, c.pos + 4) ⊥ ""
+    if head ≢ "<svg" then return null
+    let View ∪ none root ← svg_parse_element(mut c, 0)
+    if root ≡ null then return null
+    svg_skip_ws(mut c)
+    if c.pos ≢ c.src.length() then return null
+    return root
+}
+
 # ---------------------------------------------------------------------------
 # Central escaping (policy (a)2) — ONE escape path for text AND attribute
 # values. in_attribute selects the attribute escape set: & < > for text,
@@ -425,6 +616,31 @@ fn serialize_view(View v) → string {
 fn html_view(View v) → string ∪ none {
     if ¬ validate_tree(v) then return null
     return serialize_view(v)
+}
+
+# Full HTML5 document value (`<!doctype html><html lang="...">...</html>`).
+@ public
+class Document {
+    mut string lang
+    mut list<View> head
+    mut list<Attribute> body_attrs
+    mut list<View> body
+}
+
+@ public
+fn document(string lang, list<View> head, list<Attribute> body_attrs, list<View> body) → Document {
+    return Document { lang = lang, head = head, body_attrs = body_attrs, body = body }
+}
+
+@ public
+fn html_document(Document doc) → string ∪ none {
+    let View root ← node("html", [attr("lang", doc.lang)], [
+        node("head", [], doc.head),
+        node("body", doc.body_attrs, doc.body)
+    ])
+    let string ∪ none rendered ← html_view(root)
+    if rendered ≡ null then return null
+    return "<!doctype html>" + (rendered coalesce "")
 }
 
 # ---------------------------------------------------------------------------
