@@ -2,9 +2,8 @@
 # pagina/scripta/check-wasm — verify the zero-TypeScript WebAssembly browser path:
 #   1. `faber check` on apps/counter-wasm/src/main.fab
 #   2. Unit tests for runtime/wasm-dom.mjs (node tests/wasm-dom.test.mjs)
-#   3. Runtime sync check between runtime/wasm-*.mjs and apps/counter-wasm/dist/
-#   4. If FABER_EMIT_WASM_BIN is available, re-emit dist/counter.wasm from HIR
-#   5. If PAGINA_BROWSER=1, run apps/counter-wasm in headless Chrome via browser-test.mjs
+#   3. If FABER_EMIT_WASM_BIN is available, verify public/counter.wasm matches src/main.fab
+#   4. If PAGINA_BROWSER=1, stage public/ + runtime/wasm-*.mjs and run in headless Chrome
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -20,23 +19,20 @@ echo "check-wasm: faber check apps/counter-wasm/src/main.fab"
 echo "check-wasm: unit test runtime/wasm-dom.mjs"
 node "$ROOT/tests/wasm-dom.test.mjs"
 
-cmp -s "$ROOT/runtime/wasm-core.mjs" "$ROOT/apps/counter-wasm/dist/wasm-core.mjs" || {
-  echo "check-wasm: apps/counter-wasm/dist/wasm-core.mjs differs from runtime/wasm-core.mjs" >&2
-  exit 1
-}
-cmp -s "$ROOT/runtime/wasm-dom.mjs" "$ROOT/apps/counter-wasm/dist/wasm-dom.mjs" || {
-  echo "check-wasm: apps/counter-wasm/dist/wasm-dom.mjs differs from runtime/wasm-dom.mjs" >&2
-  exit 1
-}
+STAGE="$(mktemp -d)"
+trap 'node -e "import(\"node:fs\").then(fs => fs.rmSync(process.argv[1], { recursive: true, force: true }))" "$STAGE"' EXIT
+
+cp "$ROOT/apps/counter-wasm/public/index.html" "$STAGE/index.html"
+cp "$ROOT/apps/counter-wasm/public/counter.wasm" "$STAGE/counter.wasm"
+cp "$ROOT/runtime/wasm-core.mjs" "$STAGE/wasm-core.mjs"
+cp "$ROOT/runtime/wasm-dom.mjs" "$STAGE/wasm-dom.mjs"
 
 WASM_PLUGIN="${FABER_EMIT_WASM_BIN:-$(command -v faber-emit-wasm || true)}"
 if [[ -n "$WASM_PLUGIN" && -x "$WASM_PLUGIN" ]]; then
-  echo "check-wasm: re-emitting counter.wasm via $WASM_PLUGIN"
-  tmp_wasm="$(mktemp)"
-  trap 'node -e "import(\"node:fs\").then(fs => fs.unlinkSync(process.argv[1]))" "$tmp_wasm"' EXIT
-  "$FABER_BIN" emit --target hir "$ROOT/apps/counter-wasm/src/main.fab" | "$WASM_PLUGIN" emit - > "$tmp_wasm"
-  cmp -s "$tmp_wasm" "$ROOT/apps/counter-wasm/dist/counter.wasm" || {
-    echo "check-wasm: apps/counter-wasm/dist/counter.wasm is stale relative to src/main.fab" >&2
+  echo "check-wasm: verifying counter.wasm parity via $WASM_PLUGIN"
+  "$FABER_BIN" emit --target hir "$ROOT/apps/counter-wasm/src/main.fab" | "$WASM_PLUGIN" emit - > "$STAGE/rebuilt.wasm"
+  cmp -s "$STAGE/rebuilt.wasm" "$ROOT/apps/counter-wasm/public/counter.wasm" || {
+    echo "check-wasm: apps/counter-wasm/public/counter.wasm is stale relative to src/main.fab" >&2
     exit 1
   }
 fi
@@ -44,7 +40,7 @@ fi
 if [[ "${PAGINA_BROWSER:-0}" == "1" ]]; then
   echo "check-wasm: headless Chrome test for counter-wasm"
   node "$ROOT/scripta/browser-test.mjs" \
-    "$ROOT/apps/counter-wasm/dist" \
+    "$STAGE" \
     index.html \
     "$ROOT/apps/counter-wasm/tests/browser.test.mjs"
   echo "check-wasm: green (check + unit + browser)"
