@@ -2,37 +2,23 @@
 locale = "en"
 
 +++ faber
-# Pure Faber -> WebAssembly 1.0 browser counter using `call 'runtime:*'` and `@ answer`.
+# Pure Faber -> WebAssembly 1.0 browser counter using `pagina:wasm` and `@ answer`.
 
-fn dom_text_set(string sel, string text) → void {
-    return call 'runtime:dom_text_set' ([sel, text]) ↦ void
-}
-
-fn dom_listen(string sel, string event, string route) → void {
-    return call 'runtime:dom_listen' ([sel, event, route]) ↦ void
-}
-
-fn state_get_int(string key) → int {
-    return call 'runtime:state_get_int' (key) ↦ int
-}
-
-fn state_set_int(string key, int val) → void {
-    return call 'runtime:state_set_int' ([key, «§»(val)]) ↦ void
-}
+import from "pagina:wasm"
 
 fn render(int count) → void {
-    state_set_int("count", count)
-    dom_text_set(".count", «§»(count))
+    wasm.state_set_int("count", count)
+    wasm.dom_text_set(".count", "§"(count))
 }
 
 @ answer 'counter:inc'
 fn on_inc() → void {
-    render(state_get_int("count") + 1)
+    render(wasm.state_get_int("count") + 1)
 }
 
 @ answer 'counter:dec'
 fn on_dec() → void {
-    render(state_get_int("count") - 1)
+    render(wasm.state_get_int("count") - 1)
 }
 
 @ answer 'counter:reset'
@@ -42,7 +28,7 @@ fn on_reset() → void {
 
 main {
     render(0)
-    dom_listen(«[data-pagina="inc"]», "click", "counter:inc")
-    dom_listen(«[data-pagina="dec"]», "click", "counter:dec")
-    dom_listen(«[data-pagina="reset"]», "click", "counter:reset")
+    wasm.dom_listen(«[data-pagina="inc"]», "click", "counter:inc")
+    wasm.dom_listen(«[data-pagina="dec"]», "click", "counter:dec")
+    wasm.dom_listen(«[data-pagina="reset"]», "click", "counter:reset")
 }
