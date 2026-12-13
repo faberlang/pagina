@@ -221,7 +221,7 @@ fn select(SelectProps props) → pagina.View {
     }
     mut list<pagina.View> children ← empty
     mut int i ← 0
-    while i ≺ props.options.length() {
+    for ∞ while i ≺ props.options.length() {
         children.append(pagina.element_view(pagina.html_space(), "option", [ pagina.text_view(props.options[i]) ]))
         i ← i + 1
     }
