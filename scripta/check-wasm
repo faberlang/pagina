@@ -7,14 +7,16 @@
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+LIBRARY_HOME="${LIBRARY_HOME:-$(cd "$ROOT/.." && pwd)}"
 FABER_BIN="${FABER_BIN:-$(command -v faber || true)}"
 if [[ -z "$FABER_BIN" || ! -x "$FABER_BIN" ]]; then
   echo "check-wasm: no faber binary (set FABER_BIN or put faber on PATH)" >&2
   exit 1
 fi
 
-echo "check-wasm: faber check apps/counter-wasm/src/main.fab"
-"$FABER_BIN" check "$ROOT/apps/counter-wasm/src/main.fab"
+echo "check-wasm: faber check src/wasm.fab and apps/counter-wasm/src/main.fab"
+"$FABER_BIN" check --library-home "$LIBRARY_HOME" "$ROOT/src/wasm.fab"
+"$FABER_BIN" check --library-home "$LIBRARY_HOME" "$ROOT/apps/counter-wasm/src/main.fab"
 
 echo "check-wasm: unit test runtime/wasm-dom.mjs"
 node "$ROOT/tests/wasm-dom.test.mjs"
@@ -30,7 +32,7 @@ cp "$ROOT/runtime/wasm-dom.mjs" "$STAGE/wasm-dom.mjs"
 WASM_PLUGIN="${FABER_EMIT_WASM_BIN:-$(command -v faber-emit-wasm || true)}"
 if [[ -n "$WASM_PLUGIN" && -x "$WASM_PLUGIN" ]]; then
   echo "check-wasm: verifying counter.wasm parity via $WASM_PLUGIN"
-  "$FABER_BIN" emit --target hir "$ROOT/apps/counter-wasm/src/main.fab" | "$WASM_PLUGIN" emit - > "$STAGE/rebuilt.wasm"
+  "$FABER_BIN" emit --target hir --library-home "$LIBRARY_HOME" "$ROOT/apps/counter-wasm/src/main.fab" | "$WASM_PLUGIN" emit - > "$STAGE/rebuilt.wasm"
   cmp -s "$STAGE/rebuilt.wasm" "$ROOT/apps/counter-wasm/public/counter.wasm" || {
     echo "check-wasm: apps/counter-wasm/public/counter.wasm is stale relative to src/main.fab" >&2
     exit 1

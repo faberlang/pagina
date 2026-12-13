@@ -1,0 +1,182 @@
++++ toml
+locale = "en"
+
++++ faber
+# Route-backed browser DOM, event, storage, state, and HTTP facade for
+# WebAssembly 1.0 browser apps paired with `runtime/wasm-dom.mjs`.
+#
+# Every function lowers to Faber's native `call 'runtime:*'` protocol with
+# zero TypeScript or `@ external` host bindings. Targets accept either a CSS
+# selector (e.g. `".count"`, `":body"`) or a decimal node handle (`«§»(handle)`).
+
+# --- DOM queries ---
+
+@ public
+fn dom_document_element() → int {
+    return call 'runtime:dom_document_element' ↦ int
+}
+
+@ public
+fn dom_body() → int {
+    return call 'runtime:dom_body' ↦ int
+}
+
+@ public
+fn dom_query(string selector) → int {
+    return call 'runtime:dom_query' (selector) ↦ int
+}
+
+@ public
+fn dom_query_in(string parent, string selector) → int {
+    return call 'runtime:dom_query_in' ([parent, selector]) ↦ int
+}
+
+@ public
+fn dom_all(string selector) → list<int> {
+    return call 'runtime:dom_all' (selector) ↦ list<int>
+}
+
+@ public
+fn dom_all_in(string parent, string selector) → list<int> {
+    return call 'runtime:dom_all_in' ([parent, selector]) ↦ list<int>
+}
+
+# --- DOM reads & mutations ---
+@ public
+fn dom_text_get(string target) → string {
+    return call 'runtime:dom_text_get' (target) ↦ string
+}
+
+@ public
+fn dom_text_set(string target, string value) → void {
+    return call 'runtime:dom_text_set' ([target, value]) ↦ void
+}
+
+@ public
+fn dom_attr_get(string target, string name) → string {
+    return call 'runtime:dom_attr_get' ([target, name]) ↦ string
+}
+
+@ public
+fn dom_attr_set(string target, string name, string value) → void {
+    return call 'runtime:dom_attr_set' ([target, name, value]) ↦ void
+}
+
+@ public
+fn dom_attr_remove(string target, string name) → void {
+    return call 'runtime:dom_attr_remove' ([target, name]) ↦ void
+}
+
+@ public
+fn dom_class_add(string target, string cls) → void {
+    return call 'runtime:dom_class_add' ([target, cls]) ↦ void
+}
+
+@ public
+fn dom_class_remove(string target, string cls) → void {
+    return call 'runtime:dom_class_remove' ([target, cls]) ↦ void
+}
+
+@ public
+fn dom_class_toggle(string target, string cls) → bool {
+    return call 'runtime:dom_class_toggle' ([target, cls]) ↦ bool
+}
+
+@ public
+fn dom_class_has(string target, string cls) → bool {
+    return call 'runtime:dom_class_has' ([target, cls]) ↦ bool
+}
+
+@ public
+fn dom_hidden_set(string target, bool hidden) → void {
+    return call 'runtime:dom_hidden_set' ([target, "§"(hidden)]) ↦ void
+}
+
+@ public
+fn dom_disabled_set(string target, bool disabled) → void {
+    return call 'runtime:dom_disabled_set' ([target, "§"(disabled)]) ↦ void
+}
+
+@ public
+fn dom_input_value(string target) → string {
+    return call 'runtime:dom_input_value' (target) ↦ string
+}
+
+@ public
+fn dom_value_set(string target, string value) → void {
+    return call 'runtime:dom_value_set' ([target, value]) ↦ void
+}
+
+@ public
+fn dom_style_set(string target, string prop, string value) → void {
+    return call 'runtime:dom_style_set' ([target, prop, value]) ↦ void
+}
+
+# --- DOM events -> Wasm @ answer routes ---
+@ public
+fn dom_listen(string target, string event_name, string route) → void {
+    return call 'runtime:dom_listen' ([target, event_name, route]) ↦ void
+}
+
+@ public
+fn dom_listen_payload(string target, string event_name, string route, string payload_spec) → void {
+    return call 'runtime:dom_listen' ([target, event_name, route, payload_spec]) ↦ void
+}
+
+@ public
+fn dom_listen_all(string selector, string event_name, string route, string payload_spec) → void {
+    return call 'runtime:dom_listen_all' ([selector, event_name, route, payload_spec]) ↦ void
+}
+
+# --- Navigation & storage ---
+@ public
+fn dom_navigate(string href) → void {
+    return call 'runtime:dom_navigate' (href) ↦ void
+}
+
+@ public
+fn dom_location_path() → string {
+    return call 'runtime:dom_location_path' ↦ string
+}
+
+@ public
+fn storage_get(string key) → string {
+    return call 'runtime:storage_get' (key) ↦ string
+}
+
+@ public
+fn storage_set(string key, string value) → void {
+    return call 'runtime:storage_set' ([key, value]) ↦ void
+}
+
+# --- Ephemeral host state ---
+@ public
+fn state_get_int(string key) → int {
+    return call 'runtime:state_get_int' (key) ↦ int
+}
+
+@ public
+fn state_set_int(string key, int val) → void {
+    return call 'runtime:state_set_int' ([key, "§"(val)]) ↦ void
+}
+
+@ public
+fn state_get_text(string key) → string {
+    return call 'runtime:state_get_text' (key) ↦ string
+}
+
+@ public
+fn state_set_text(string key, string val) → void {
+    return call 'runtime:state_set_text' ([key, val]) ↦ void
+}
+
+# --- Non-blocking HTTP fetch -> @ answer callback ---
+@ public
+fn http_send(string url, string method, string body, string done_route) → void {
+    return call 'runtime:http_send' ([url, method, body, done_route]) ↦ void
+}
+
+@ public
+fn http_get(string url, string done_route) → void {
+    return call 'runtime:http_send' ([url, "GET", "", done_route]) ↦ void
+}

@@ -100,6 +100,7 @@ jobs:
         if: ${{ !cancelled() && env.FABER_BIN != '' }}
         working-directory: libs/pagina
         env:
+          LIBRARY_HOME: ${{ github.workspace }}/libs
           PAGINA_BROWSER: "1"
           CHROME_FLAGS: --no-sandbox
         run: ./scripta/check-wasm
