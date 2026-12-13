@@ -436,44 +436,20 @@ fn parse_svg(string markup) → View ∪ none {
 
 @ public
 fn escape(string s, bool in_attribute) → string {
-    mut string accum ← ""
-    mut int i ← 0
-    for ∞ while i ≺ s.length() {
-        let string c ← s.slice(i, i + 1) ⊥ ""
-        # Sequential independent ifs (NOT an elif chain): the TS emitter
-        # compiles elif chains whose bodies are single-statement assignments
-        # into a returned conditional expression (undefined at runtime — a
-        # NEW emitter observation, escalated to the radix lane). A single
-        # character can match at most one branch, so the last match wins;
-        # the sequential form is semantically identical and emits correctly
-        # in both lanes (probe: escapa_elif vs escapa_seq, 2026-08-09).
-        # The fragment starts as "" + c (NOT ← c): the Rust emitter moves a
-        # String into a local via `let mut fragment: String = c;` while still
-        # borrowing c below (E0382 — second NEW emitter observation,
-        # escalated to the radix lane); "" + c emits a borrowing format!.
-        mut string fragment ← "" + c
-        if c ≡ "&" {
-            fragment ← "&amp;"
-        }
-        if c ≡ "<" {
-            fragment ← "&lt;"
-        }
-        if c ≡ ">" {
-            fragment ← "&gt;"
-        }
-        # The quote comparison spells the double-quote via ascii-literal
-        # interpolation ("§"('"')) rather than the \" escape: the TS emitter
-        # double-escapes a `\"` string payload (emits `\\\"` → runtime
-        # backslash+quote), so a bare-quote comparison written as "\"" never
-        # matches at runtime (NEW emitter observation, escalated to the radix
-        # lane; probe escape on in-tree radix 0.80.0, 2026-08-09).
-        if in_attribute and c ≡ "§"('"') {
-            fragment ← "&quot;"
-        }
-        accum ← accum + fragment
-        i ← i + 1
+    mut string out ← s
+    if out.contains("&") {
+        out ← out.replace("&", "&amp;")
     }
-    return accum
+    if out.contains("<") {
+        out ← out.replace("<", "&lt;")
+    }
+    if out.contains(">") {
+        out ← out.replace(">", "&gt;")
+    }
+    if in_attribute and out.contains("§"('"')) {
+        out ← out.replace("§"('"'), "&quot;")
+    }
+    return out
 }
 
 # ---------------------------------------------------------------------------
