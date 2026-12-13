@@ -1,0 +1,57 @@
+#!/usr/bin/env bash
+# pagina/scripta/check-apps — the browser apps under apps/, as an app author
+# would build them.
+#
+# Phase 1 (always): `faber check` each app package against this checkout.
+# Phase 2 (PAGINA_BROWSER=1): `faber build` each app's browser product, then run
+# its tests/browser.test.mjs in headless Chrome via scripta/browser-test.mjs.
+#
+# CI sets PAGINA_BROWSER=1. Phase 2 needs a faber whose browser-app product ships
+# a browser-loadable @faber/runtime (faber-edge from 2026-12-09 on).
+#
+#   FABER_BIN     faber to use (default: `faber` on PATH)
+#   LIBRARY_HOME  directory holding this checkout as `pagina/`
+#                 (default: the checkout's parent directory)
+#   CHROME_BIN    Chrome for phase 2 (see browser-test.mjs)
+set -euo pipefail
+
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+
+FABER_BIN="${FABER_BIN:-$(command -v faber || true)}"
+if [[ -z "$FABER_BIN" || ! -x "$FABER_BIN" ]]; then
+  echo "check-apps: no faber binary (set FABER_BIN or put faber on PATH)" >&2
+  exit 1
+fi
+LIBRARY_HOME="${LIBRARY_HOME:-$(cd "$ROOT/.." && pwd)}"
+
+shopt -s nullglob
+apps=("$ROOT"/apps/*/faber.toml)
+if [[ ${#apps[@]} -eq 0 ]]; then
+  echo "check-apps: no apps under $ROOT/apps" >&2
+  exit 1
+fi
+
+for manifest in "${apps[@]}"; do
+  app="$(dirname "$manifest")"
+  name="$(basename "$app")"
+  echo "check-apps: $name: faber check"
+  "$FABER_BIN" check --library-home "$LIBRARY_HOME" "$app"
+
+  if [[ "${PAGINA_BROWSER:-0}" != "1" ]]; then
+    continue
+  fi
+  if [[ ! -f "$app/tests/browser.test.mjs" ]]; then
+    echo "check-apps: $name has no tests/browser.test.mjs" >&2
+    exit 1
+  fi
+  echo "check-apps: $name: faber build"
+  (cd "$app" && "$FABER_BIN" build --library-home "$LIBRARY_HOME" .)
+  echo "check-apps: $name: headless browser test"
+  node "$ROOT/scripta/browser-test.mjs" "$app/dist" pages/index.html "$app/tests/browser.test.mjs"
+done
+
+if [[ "${PAGINA_BROWSER:-0}" == "1" ]]; then
+  echo "check-apps: green (check + build + browser)"
+else
+  echo "check-apps: green (check only; set PAGINA_BROWSER=1 for build + browser)"
+fi

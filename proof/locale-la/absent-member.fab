@@ -1,0 +1,17 @@
++++
+locale = "la"
++++
+
+# Negative: a missing export fails after the namespace resolves.
+# Expected: SEM004.namespace_missing_export.
+
+importa ex "pagina:pagina" pagina
+
+functio probe() → textus {
+    sit pagina.View visus ← pagina.text_view("salve")
+    redde pagina.html_visus_ABSENT(visus) vel ""
+}
+
+incipit {
+    nota probe()
+}

@@ -1,0 +1,168 @@
+# pagina/src/validate.fab — fail-closed lexical + namespace validation (Stage 1 U2).
+#
+# G4-safe predicate module: the public surface is string/bool ONLY. No pagina
+# type (Space, View, ElementNode, …) appears in any public signature — the
+# namespace context rides a string surface ("html" / "svg") that the U3
+# serializer glue maps from the kernel's Space enum. The module is flat and
+# import-free (stdlib intrinsics only), matching the kernel module rule (G4).
+#
+# FAIL-CLOSED CONTRACT (stage-1-delivery.md U2 done_when (d)):
+#   These predicates are the serializer-boundary gate. The U3 serializer runs
+#   the lexical, namespace-context, and void-structure checks BEFORE any
+#   emission; when any check fails the element is REJECTED — invalid lexical
+#   shape, namespace misuse, or impossible void-element structure NEVER emits
+#   markup. Constructors stay open (no eager constructor validation — the
+#   kernel's open element model is unchanged); enforcement happens at the
+#   emission boundary only.
+#
+# DEPENDENCY RULE 9 (campaign): unknown-but-valid names are NOT rejected for
+#   being new. The lexical predicates accept any name over the documented
+#   charsets, and the namespace-context predicate rejects only names KNOWN to
+#   belong to the other namespace. The known-name sets below are conservative:
+#   a name absent from both sets is accepted in either context. Custom
+#   elements (x-*), SVG camelCase names, and future-standard names pass.
+#
+# Lexical rules (the HTML-context shape; the SVG lane shares the same base):
+#   - tag names (valid_tag_name): first char an ASCII letter; then ASCII
+#     letters/digits/-/_/. only. Rejects empty, whitespace, markup/attribute
+#     delimiters (< > " ' / =), leading digits, and control characters.
+#     Colons are excluded (the open element model marks namespaces via
+#     Space, not XML prefixes). Non-ASCII names fail closed in v1 (the
+#     charsets are ASCII; a non-ASCII scalar is never contained).
+#   - attribute names (valid_attribute_name): ASCII letters/digits/-/_/./
+#     : only. Rejects whitespace, =, quotes, < > /, and control characters.
+#     Accepts data-*, aria-*, xlink:*, xml:*, and standard names.
+#   Control characters are excluded by construction (absent from the charsets).
+#
+# Namespace-context rules (string surface; fail-closed):
+#   - valid_space: accepts exactly "html" / "svg"; any other string is an
+#     unknown context and is rejected.
+#   - valid_name_in_space: known SVG-only element names under the "html"
+#     context and known HTML-only element names under the "svg" context are
+#     namespace misuse and are rejected; unknown-but-valid names are accepted
+#     in either context (dependency rule 9); an unknown namespace context
+#     fails closed.
+#   - valid_void_html: exact membership in the HTML void-element set
+#     (area base br col embed hr img input link meta param source track wbr).
+#   - valid_void_structure: an HTML void element carrying children is an
+#     impossible structure and is rejected; non-void elements may carry
+#     children freely and void elements without children are valid.
+#
+# NOTE (recorded workaround, radix-lane defect): the charsets are function-
+#   local consts rather than module-level consts because the Rust emitter
+#   emits a module-level string const as `pub const X: String = "…"` without
+#   `.to_string()` (cargo E0308; the acknowledged generated-Rust emitter
+#   regression). Function-local string consts emit correctly. The public
+#   surface and semantics are unchanged — this is an emitter workaround, not
+#   a contract weakening.
+
+# ---------------------------------------------------------------------------
+# Internal helper: whitespace-delimited set membership. The delimiters turn
+# exact-token membership (a full name) into substring containment, so partial
+# matches ("line" inside "polyline", "meta" inside "metadata") cannot pass.
+# ---------------------------------------------------------------------------
+
+@ public
+fn in_group(string name, string group) → bool {
+    let string group_bounded ← " " + group + " "
+    let string name_bounded ← " " + name + " "
+    return group_bounded.contains(name_bounded)
+}
+
+# ---------------------------------------------------------------------------
+# (a) Lexical tag-name predicate.
+# ---------------------------------------------------------------------------
+
+@ public
+fn valid_tag_name(string name) → bool {
+    let string letters ← "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ"
+    let string tag_chars ← "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-_."
+    if name.length() ≡ 0 then return false
+    # The bounds are checked above, so the default is unreachable; a space is
+    # outside every allowed set, so a failed slice refuses rather than admits.
+    let string first_char ← name.slice(0, 1) ⊥ " "
+    if ¬ letters.contains(first_char) then return false
+    # Stay-with-reason (list-predicate-twins LPT-7): string-char fold over
+    # the indexed string (per-char slice) — outside the LPT-1 all/any
+    # surface, which admits list<T> receivers only. The text-family fold is
+    # the covering form a future need would admit; the explicit loop stays
+    # until then.
+    mut int i ← 1
+    while i ≺ name.length() {
+        let string ch ← name.slice(i, i + 1) ⊥ " "
+        if ¬ tag_chars.contains(ch) then return false
+        i ← i + 1
+    }
+    return true
+}
+
+# ---------------------------------------------------------------------------
+# (b) Lexical attribute-name predicate.
+# ---------------------------------------------------------------------------
+
+@ public
+fn valid_attribute_name(string name) → bool {
+    let string attr_chars ← "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-_.:"
+    if name.length() ≡ 0 then return false
+    # Stay-with-reason (list-predicate-twins LPT-7): same class as
+    # valid_tag_name — string-char fold over the indexed string, outside
+    # the list<T>-receiver all/any surface; stays until a text-family twin
+    # is admitted.
+    mut int i ← 0
+    while i ≺ name.length() {
+        let string ch ← name.slice(i, i + 1) ⊥ " "
+        if ¬ attr_chars.contains(ch) then return false
+        i ← i + 1
+    }
+    return true
+}
+
+# ---------------------------------------------------------------------------
+# (c) Namespace-context predicates (string surface).
+# ---------------------------------------------------------------------------
+
+# The serializer glue maps Space.html → "html" and Space.svg → "svg".
+# Unknown contexts fail closed (never emit).
+@ public
+fn valid_space(string space) → bool {
+    return space ≡ "html" or space ≡ "svg"
+}
+
+# Name-context misuse detection: known SVG-only names under html context and
+# known HTML-only names under svg context are rejected; unknown-but-valid
+# names are accepted in either context (dependency rule 9); an unknown
+# namespace context fails closed.
+@ public
+fn valid_name_in_space(string name, string space) → bool {
+    let string svg_only_names ← "svg g defs symbol use path rect circle ellipse line polyline polygon text tspan textPath foreignObject image linearGradient radialGradient stop clipPath mask pattern marker view switch metadata animate animateTransform animateMotion set mpath"
+    let string html_only_names ← "div span p br hr wbr h1 h2 h3 h4 h5 h6 ul ol li dl dt dd table thead tbody tfoot tr td th caption colgroup form input button select option optgroup textarea label fieldset legend datalist output progress meter section article header footer nav main aside figure figcaption blockquote pre code em strong small sub sup mark time abbr address cite b i u s del ins q kbd samp var img iframe video audio canvas template dialog details summary picture source track map area link meta menu"
+    if ¬ valid_tag_name(name) then return false
+    if space ≡ "html" {
+        if in_group(name, svg_only_names) then return false
+        return true
+    }
+    if space ≡ "svg" {
+        if in_group(name, html_only_names) then return false
+        return true
+    }
+    return false
+}
+
+# HTML void-element set membership (exact HTML spec set).
+@ public
+fn valid_void_html(string name) → bool {
+    let string void_html_names ← "area base br col embed hr img input link meta param source track wbr"
+    return in_group(name, void_html_names)
+}
+
+# ---------------------------------------------------------------------------
+# (d) Void-structure predicate — impossible void-element structure never
+# emits. The serializer glue passes has_children = (children list non-empty).
+# ---------------------------------------------------------------------------
+
+@ public
+fn valid_void_structure(string name, bool has_children) → bool {
+    if ¬ valid_tag_name(name) then return false
+    if valid_void_html(name) and has_children then return false
+    return true
+}

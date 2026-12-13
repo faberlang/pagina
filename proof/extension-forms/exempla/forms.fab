@@ -1,0 +1,80 @@
++++
+term = "forms"
+kind = "concept"
+category = "library"
+locale = "en"
++++
+
+# pagina/proof/extension-forms/exempla/forms.fab — exempla-mode tests for the
+# forms family's STATIC half (Stage 4 U2; re-routed by U0).
+#
+# Asserts the exact serialized bytes (serializer emission order: attributes
+# in author order, then data-pagina) + the ARIA structure (aria-invalid /
+# aria-checked / aria-describedby → the error identity / role=alert /
+# role=status + aria-live=polite) for every surface group: field (text
+# input), checkbox, select, and the error/live-region association.
+#
+# U0 re-route (MF-6): the exempla consume the `→ pagina.View` component fns
+# through the NORMAL provider interface — `pagina.html_view(forms.field(
+# forms.field_props(...)))`. The exempla-mode consumption was re-verified
+# live against in-tree radix 0.80.0 (post-cds-u6) before the re-route; the
+# `*_html` string-returning helpers are RETIRED (the stale fix:g4
+# compose-without surface is gone).
+#
+# fix:<id> markers: none applied beyond forms.fab's (fix:g5 — NONE,
+# fix:snapshot-name-collision, fix:codegen001). fix:g4 — REMOVED (the U0
+# probe re-verified exempla-mode consumption green).
+
+import from "formslib:forms" public * as forms
+import from "pagina:pagina" public * as pagina
+
+main {
+    # --- field (text input) — form-field-<name> -------------------------
+    # Valid: type + aria-label + aria-invalid, then data-pagina (author order).
+    let string campo_html ← pagina.html_view(forms.field(forms.field_props("name", "Name", "", "false", ""))) coalesce ""
+    assert campo_html ≡ «<input type="text" aria-label="Name" aria-invalid="false" data-pagina="form-field-name">»
+    # Invalid + a value: aria-describedby → the error identity; value attr.
+    let string campo_invalid_html ← pagina.html_view(forms.field(forms.field_props("name", "Name", "Ada", "true", "Required"))) coalesce ""
+    assert campo_invalid_html ≡ «<input type="text" aria-label="Name" aria-invalid="true" aria-describedby="form-error-name" value="Ada" data-pagina="form-field-name">»
+    # The ARIA structure (inside the bytes): the invalid surface + the
+    # describedby association.
+    assert campo_invalid_html.contains(«aria-invalid="true"»)
+    assert campo_invalid_html.contains(«aria-describedby="form-error-name"»)
+    assert not campo_html.contains("aria-describedby")
+
+    # --- checkbox — form-checkbox-<name> (aria-checked) -----------------
+    let string boxum_selectum_html ← pagina.html_view(forms.checkbox(forms.checkbox_props("agree", "Agree", "true", "false"))) coalesce ""
+    assert boxum_selectum_html ≡ «<input type="checkbox" aria-label="Agree" aria-checked="true" aria-invalid="false" data-pagina="form-checkbox-agree">»
+    let string boxum_invalid_html ← pagina.html_view(forms.checkbox(forms.checkbox_props("agree", "Agree", "false", "true"))) coalesce ""
+    assert boxum_invalid_html ≡ «<input type="checkbox" aria-label="Agree" aria-checked="false" aria-invalid="true" aria-describedby="form-error-agree" data-pagina="form-checkbox-agree">»
+
+    # --- select — form-select-<name> (native option children) -----------
+    let string selectum_html ← pagina.html_view(forms.select(forms.select_props("tone", "Tone", ["Light", "Dark"], "false"))) coalesce ""
+    assert selectum_html ≡ «<select aria-label="Tone" aria-invalid="false" data-pagina="form-select-tone"><option>Light</option><option>Dark</option></select>»
+
+    # --- error / live-region association --------------------------------
+    # The error node (role=alert + the identity the field references).
+    let string error_html ← pagina.html_view(forms.error_region("name", "Required")) coalesce ""
+    assert error_html ≡ «<div role="alert" data-pagina="form-error-name">Required</div>»
+    # Empty error text = empty node (the association structure is stable).
+    let string error_vacua_html ← pagina.html_view(forms.error_region("name", "")) coalesce ""
+    assert error_vacua_html ≡ «<div role="alert" data-pagina="form-error-name"></div>»
+    # The form-level live region (role=status + aria-live=polite, form-live).
+    let string regio_viva_html ← pagina.html_view(forms.form_live_region()) coalesce ""
+    assert regio_viva_html ≡ «<div role="status" aria-live="polite" data-pagina="form-live"></div>»
+    # The field group (the association surface): the field + its error node
+    # under form-control-<name>; the describedby wires the field to the
+    # error identity when invalid.
+    let string grex_html ← pagina.html_view(forms.field_group(forms.field_props("name", "Name", "", "false", ""))) coalesce ""
+    assert grex_html ≡ «<div data-pagina="form-control-name"><input type="text" aria-label="Name" aria-invalid="false" data-pagina="form-field-name"><div role="alert" data-pagina="form-error-name"></div></div>»
+    let string grex_invalid_html ← pagina.html_view(forms.field_group(forms.field_props("name", "Name", "", "true", "Required"))) coalesce ""
+    assert grex_invalid_html ≡ «<div data-pagina="form-control-name"><input type="text" aria-label="Name" aria-invalid="true" aria-describedby="form-error-name" data-pagina="form-field-name"><div role="alert" data-pagina="form-error-name">Required</div></div>»
+
+    # --- deterministic identity scheme (data-pagina values) ----------------
+    assert campo_html.contains(«data-pagina="form-field-name"»)
+    assert boxum_selectum_html.contains(«data-pagina="form-checkbox-agree"»)
+    assert selectum_html.contains(«data-pagina="form-select-tone"»)
+    assert error_html.contains(«data-pagina="form-error-name"»)
+    assert regio_viva_html.contains(«data-pagina="form-live"»)
+    assert grex_html.contains(«data-pagina="form-control-name"»)
+}

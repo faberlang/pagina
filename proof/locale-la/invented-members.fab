@@ -1,0 +1,17 @@
++++
+locale = "la"
++++
+
+# Negative: invented Latin names are not in locale/la/pack.toml.
+# Expected: SEM002.qualified_type_not_exported (or SEM004).
+
+importa ex "pagina:pagina" pagina
+
+functio probe() → textus {
+    sit pagina.Visum visus ← pagina.textus_ping("salve")
+    redde pagina.html_visus(visus) vel ""
+}
+
+incipit {
+    nota probe()
+}

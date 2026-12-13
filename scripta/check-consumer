@@ -1,0 +1,94 @@
+#!/usr/bin/env bash
+# pagina/scripta/check-consumer — import pagina the way an outside package does.
+#
+# A file inside this repository is analyzed as part of the pagina package, so
+# it never loads pagina's locale packs the way a consumer does (faber 1.34's
+# locale-pack schema bump broke every consumer while check-src stayed green).
+# This writes an English consumer into a scratch directory outside the
+# checkout, imports every public pagina module, and runs it. The Latin consumer
+# is covered by check-locale-la.
+#
+#   FABER_BIN     faber to use (default: `faber` on PATH)
+#   LIBRARY_HOME  directory holding this checkout as `pagina/`
+#                 (default: the checkout's parent directory)
+set -euo pipefail
+
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+
+if [[ "$(basename "$ROOT")" != "pagina" ]]; then
+  echo "check-consumer: the checkout directory must be named pagina (got $ROOT)" >&2
+  exit 1
+fi
+
+FABER_BIN="${FABER_BIN:-$(command -v faber || true)}"
+if [[ -z "$FABER_BIN" || ! -x "$FABER_BIN" ]]; then
+  echo "check-consumer: no faber binary (set FABER_BIN or put faber on PATH)" >&2
+  exit 1
+fi
+
+LIBRARY_HOME="${LIBRARY_HOME:-$(cd "$ROOT/.." && pwd)}"
+SCRATCH="$(mktemp -d "${TMPDIR:-/tmp}/pagina-consumer.XXXXXX")"
+trap 'rm -f "$SCRATCH/consumer.fab"; rmdir "$SCRATCH" 2>/dev/null || true' EXIT
+
+cat > "$SCRATCH/consumer.fab" <<'FAB'
++++ toml
+locale = "en"
++++ faber
+
+import from "norma:console"
+import from "pagina:pagina"
+import from "pagina:validate"
+import from "pagina:reference" let catalog
+import from "pagina:browser"
+import from "pagina:dom"
+import from "pagina:canvas2d"
+import from "pagina:web"
+
+# Checked, never run: proves the browser-side modules resolve for a consumer.
+@ WebController { selector = "#pagina-consumer" }
+fn controller(dom.Scope scope) → list<dom.Subscription> {
+    let canvas2d.Canvas2DContext ? ← canvas2d.canvas2d_context(dom.require(scope, "canvas"))
+    let pagina.Theme theme ← pagina.theme("consumer", [])
+    let browser.Mounted ∪ none ? ← browser.mount(scope, pagina.text_view("hi"), theme)
+    return []
+}
+
+main {
+    let pagina.View page ← catalog.layout_stack(catalog.stack_props([
+        catalog.typography_heading(catalog.heading_props(1, "a & b")),
+        catalog.badge(catalog.badge_props("ci", "positive", "green"))
+    ]))
+    console.out ⇇ "§\n"(pagina.html_view(page) coalesce "<rejected>")
+    console.out ⇇ "§\n"(validate.valid_tag_name("div"))
+}
+FAB
+
+expected='<div data-pagina="ref-layout-stack"><h1 data-pagina="ref-typography-heading-1">a &amp; b</h1><span role="status" aria-label="positive: green" data-pagina="ref-badge-ci">green</span></div>
+true'
+
+echo "check-consumer: $("$FABER_BIN" --version 2>&1 | head -n 1)"
+echo "check-consumer: library home $LIBRARY_HOME"
+
+if ! "$FABER_BIN" check --library-home "$LIBRARY_HOME" "$SCRATCH/consumer.fab"; then
+  echo "check-consumer: faber check failed on the consumer" >&2
+  exit 1
+fi
+
+if ! actual="$("$FABER_BIN" run --library-home "$LIBRARY_HOME" "$SCRATCH/consumer.fab" 2>"$SCRATCH/run.err")"; then
+  cat "$SCRATCH/run.err" >&2
+  rm -f "$SCRATCH/run.err"
+  echo "check-consumer: faber run failed on the consumer" >&2
+  exit 1
+fi
+rm -f "$SCRATCH/run.err"
+
+if [[ "$actual" != "$expected" ]]; then
+  echo "check-consumer: unexpected output" >&2
+  echo "--- expected" >&2
+  echo "$expected" >&2
+  echo "--- actual" >&2
+  echo "$actual" >&2
+  exit 1
+fi
+
+echo "check-consumer: green"

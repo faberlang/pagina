@@ -1,0 +1,1392 @@
+# pagina/src/reference.fab — pagina:reference — the reference catalog.
+#
+# Typed-props → pagina.View components, style bundles, and namespaced
+# tokens. One flat module; one same-package import (`pagina:pagina`). Public
+# signatures stay on kernel types (G4-safe). Families: layout,
+# typography, panel, badge, metric, table, segmented-control, button,
+# field.
+#
+# Components are stateless. Message types, bindings, and update loops
+# stay in the consumer (D1). Meaning rides markup, ARIA, or text —
+# never color alone. Tokens are zero-arg `pagina.Token` accessors;
+# consumers collect them app-side into Theme and pass bundles to
+# `pagina.assemble`.
+#
+# Identities are data (kebab-case `data-pagina` values, never renamed):
+#   layout/typography:  ref-layout-stack|grid|prose,
+#                       ref-typography-heading-<1..6>,
+#                       ref-typography-prose,
+#                       ref-typography-emphasis-<kind>,
+#                       ref-typography-scale-<step>
+#   panel/badge/metric: ref-panel-<name>, ref-badge-<name>,
+#                       ref-metric-<name>
+#   table:              ref-table-<name>,
+#                       ref-table-<name>-header-<i> (0-based),
+#                       ref-table-<name>-cell-<r>-<c> (0-based)
+#   segmented:          ref-seg-<name>, ref-seg-<name>-<i> (1-based),
+#                       ref-seg-live (control-owned singleton)
+#   button:             ref-button-<name>
+#   field:              form-field-<name>, form-error-<name>,
+#                       form-control-<name>, form-live (singleton)
+#
+# Family contracts:
+#   layout     — containers only; no ARIA roles.
+#   typography — heading rank is the native h1..h6 tag (level clamped
+#                1..6); emphasis is the tag (strong|em|code); unknown
+#                kinds stay renderable (open-element); scale is
+#                decorative sizing, never state.
+#   panel      — role=region; aria-label = title when non-empty; surface
+#                from ref.panel.* → theme core; no hardcoded color.
+#   badge      — role=status; aria-label "<status>: <text>"; meaning is
+#                never color alone.
+#   metric     — dl/dt/dd; empty delta omits the second dd.
+#   table      — native table/caption/thead/th[scope=col]/tbody/tr/td;
+#                no ARIA; caption is the name source (the component
+#                never fabricates one); keyboard/sort stay in the
+#                consumer.
+#   segmented  — radiogroup + radio; roving tabindex (selected = 0,
+#                others = -1); aria-selected; live region polite;
+#                announce only on selection change (consumer policy).
+#   button     — native <button>, no role; Space/Enter activate natively
+#                (button_event = "click"); native disabled; visible
+#                :focus-visible from ref.button.focus, never removed.
+#   field      — native <input type=text>, no role; aria-label = label;
+#                aria-invalid from error; aria-describedby →
+#                form-error-<name> when invalid; native disabled.
+#                Pure helpers: field_input_event = "input";
+#                field_error_for_value (empty → "Required");
+#                field_announcement (silent when value and error are
+#                unchanged).
+#
+# Shared-harness name locks (formslib top-level names share the
+# check-exempla / check-reference assemblies — TS2393):
+#   FieldInputProps not FieldProps; field_input / field_control /
+#   field_error_region / field_live_region / field_style not the
+#   formslib spellings; field_input_event not field_event;
+#   field_*_token accessors not form_field_* / form_focus (token
+#   *names* stay form.field.* / form.focus).
+#
+# fix:g6-value-position — `button_props` param is `variant_value`:
+#   `variant` is a valid field/param name; the bare identifier as a
+#   constructor VALUE fails PARSE001. Field stays `variant`; attribute
+#   `data-ref-variant` stays "variant". Removal: grep-replace
+#   `variant_value` → `variant` after an expression-position keyword
+#   change lands.
+# fix:codegen001 — Rust emit-across-imports still blocked; TS is the
+#   proven runtime lane.
+# fix:snapshot-name-collision — props classes avoid kernel and
+#   browser/forms carrier names (see the formslib locks above).
+# fix:verum-b — no verum/falsum identifiers.
+# LOCALE002 advisory — BadgeProps.status is keyword-like; parses and
+#   emits; no rename.
+
+import from "pagina:pagina" public * as pagina
+
+# ===========================================================================
+# LAYOUT family — semantic containers (ref-layout-*).
+# ===========================================================================
+
+@ public
+class StackProps {
+    mut list<pagina.View> children
+}
+
+@ public
+fn stack_props(list<pagina.View> children) → StackProps {
+    return StackProps { children = children }
+}
+
+@ public
+fn layout_stack(StackProps props) → pagina.View {
+    return pagina.element_full(
+        pagina.new_identity("ref-layout-stack"),
+        pagina.html_space(),
+        "div",
+        [],
+        [],
+        props.children
+    )
+}
+
+@ public
+class GridProps {
+    mut list<pagina.View> columns
+}
+
+@ public
+fn grid_props(list<pagina.View> columns) → GridProps {
+    return GridProps { columns = columns }
+}
+
+# Two-column track is declared in layout_style, not on the view.
+@ public
+fn layout_grid(GridProps props) → pagina.View {
+    return pagina.element_full(
+        pagina.new_identity("ref-layout-grid"),
+        pagina.html_space(),
+        "div",
+        [],
+        [],
+        props.columns
+    )
+}
+
+@ public
+class LayoutProseProps {
+    mut list<pagina.View> children
+}
+
+@ public
+fn layout_prose_props(list<pagina.View> children) → LayoutProseProps {
+    return LayoutProseProps { children = children }
+}
+
+@ public
+fn layout_prose(LayoutProseProps props) → pagina.View {
+    return pagina.element_full(
+        pagina.new_identity("ref-layout-prose"),
+        pagina.html_space(),
+        "div",
+        [],
+        [],
+        props.children
+    )
+}
+
+# ===========================================================================
+# TYPOGRAPHY family — text semantics via markup (ref-typography-*).
+# ===========================================================================
+
+@ public
+class HeadingProps {
+    mut int level
+    mut string text
+}
+
+@ public
+fn heading_props(int level, string text) → HeadingProps {
+    return HeadingProps { level = level, text = text }
+}
+
+# Fail-safe 1..6 — h0/h7 never emit (exempla-asserted).
+@ public
+fn clamped_level(int level) → int {
+    if level ≺ 1 then return 1
+    if level ≻ 6 then return 6
+    return level
+}
+
+@ public
+fn typography_heading(HeadingProps props) → pagina.View {
+    let int level ← clamped_level(props.level)
+    return pagina.element_full(
+        pagina.new_identity("ref-typography-heading-" + "§"(level)),
+        pagina.html_space(),
+        "h" + "§"(level),
+        [],
+        [],
+        [ pagina.text_view(props.text) ]
+    )
+}
+
+@ public
+class ProseProps {
+    mut list<pagina.View> children
+}
+
+@ public
+fn prose_props(list<pagina.View> children) → ProseProps {
+    return ProseProps { children = children }
+}
+
+@ public
+fn typography_prose(ProseProps props) → pagina.View {
+    return pagina.element_full(
+        pagina.new_identity("ref-typography-prose"),
+        pagina.html_space(),
+        "p",
+        [],
+        [],
+        props.children
+    )
+}
+
+@ public
+class EmphasisProps {
+    mut string kind
+    mut string text
+}
+
+@ public
+fn emphasis_props(string kind, string text) → EmphasisProps {
+    return EmphasisProps { kind = kind, text = text }
+}
+
+@ public
+fn typography_emphasis(EmphasisProps props) → pagina.View {
+    return pagina.element_full(
+        pagina.new_identity("ref-typography-emphasis-" + props.kind),
+        pagina.html_space(),
+        props.kind,
+        [],
+        [],
+        [ pagina.text_view(props.text) ]
+    )
+}
+
+@ public
+class ScaleProps {
+    mut string step
+    mut string text
+}
+
+@ public
+fn scale_props(string step, string text) → ScaleProps {
+    return ScaleProps { step = step, text = text }
+}
+
+@ public
+fn typography_scale(ScaleProps props) → pagina.View {
+    return pagina.element_full(
+        pagina.new_identity("ref-typography-scale-" + props.step),
+        pagina.html_space(),
+        "span",
+        [],
+        [],
+        [ pagina.text_view(props.text) ]
+    )
+}
+
+# ===========================================================================
+# PANEL family — theme-surface containers (ref-panel-*).
+# ===========================================================================
+
+@ public
+class PanelProps {
+    mut string name
+    mut string title
+    mut list<pagina.View> children
+}
+
+@ public
+fn panel_props(string name, string title, list<pagina.View> children) → PanelProps {
+    return PanelProps { name = name, title = title, children = children }
+}
+
+@ public
+fn panel(PanelProps props) → pagina.View {
+    mut list<pagina.Attribute> attributes ← [
+        pagina.Attribute { name = "role", value = "region" }
+    ]
+    if ¬ (props.title ≡ "") {
+        attributes.append(pagina.Attribute { name = "aria-label", value = props.title })
+    }
+    return pagina.element_full(
+        pagina.new_identity("ref-panel-" + props.name),
+        pagina.html_space(),
+        "div",
+        attributes,
+        [],
+        props.children
+    )
+}
+
+# ===========================================================================
+# BADGE family — textual status indicators (ref-badge-*).
+# ===========================================================================
+
+@ public
+class BadgeProps {
+    mut string name
+    mut string status
+    mut string text
+}
+
+@ public
+fn badge_props(string name, string status, string text) → BadgeProps {
+    return BadgeProps { name = name, status = status, text = text }
+}
+
+@ public
+fn badge(BadgeProps props) → pagina.View {
+    return pagina.element_full(
+        pagina.new_identity("ref-badge-" + props.name),
+        pagina.html_space(),
+        "span",
+        [
+            pagina.Attribute { name = "role", value = "status" },
+            pagina.Attribute { name = "aria-label", value = props.status + ": " + props.text }
+        ],
+        [],
+        [ pagina.text_view(props.text) ]
+    )
+}
+
+# ===========================================================================
+# METRIC family — label + value (+ delta) pairs (ref-metric-*).
+# ===========================================================================
+
+@ public
+class MetricProps {
+    mut string name
+    mut string label
+    mut string value
+    mut string delta
+}
+
+@ public
+fn metric_props(string name, string label, string value, string delta) → MetricProps {
+    return MetricProps { name = name, label = label, value = value, delta = delta }
+}
+
+@ public
+fn metric(MetricProps props) → pagina.View {
+    mut list<pagina.View> children ← [
+        pagina.element_view(pagina.html_space(), "dt", [ pagina.text_view(props.label) ]),
+        pagina.element_view(pagina.html_space(), "dd", [ pagina.text_view(props.value) ])
+    ]
+    if ¬ (props.delta ≡ "") {
+        children.append(pagina.element_view(pagina.html_space(), "dd", [ pagina.text_view(props.delta) ]))
+    }
+    return pagina.element_full(
+        pagina.new_identity("ref-metric-" + props.name),
+        pagina.html_space(),
+        "dl",
+        [],
+        [],
+        children
+    )
+}
+
+# ===========================================================================
+# TABLE family — native table grammar (ref-table-*).
+# ===========================================================================
+
+@ public
+class TableRow {
+    mut list<string> cells
+}
+
+@ public
+fn table_row(list<string> cells) → TableRow {
+    return TableRow { cells = cells }
+}
+
+@ public
+class TableProps {
+    mut string name
+    mut string caption
+    mut list<string> headers
+    mut list<TableRow> rows
+}
+
+@ public
+fn table_props(string name, string caption, list<string> headers, list<TableRow> rows) → TableProps {
+    return TableProps { name = name, caption = caption, headers = headers, rows = rows }
+}
+
+# 0-based identities ref-table-<name>-header-<i>; native th scope=col.
+@ public
+fn table_header_cells(string name, list<string> headers) → list<pagina.View> {
+    mut list<pagina.View> cells ← empty
+    mut int i ← 0
+    while i ≺ headers.length() {
+        cells.append(pagina.element_full(
+            pagina.new_identity("ref-table-" + name + "-header-" + "§"(i)),
+            pagina.html_space(),
+            "th",
+            [ pagina.Attribute { name = "scope", value = "col" } ],
+            [],
+            [ pagina.text_view(headers[i]) ]
+        ))
+        i ← i + 1
+    }
+    return cells
+}
+
+# 0-based identities ref-table-<name>-cell-<r>-<c>.
+@ public
+fn table_body_cells(string name, int row, list<string> cells) → list<pagina.View> {
+    mut list<pagina.View> tds ← empty
+    mut int i ← 0
+    while i ≺ cells.length() {
+        tds.append(pagina.element_full(
+            pagina.new_identity("ref-table-" + name + "-cell-" + "§"(row) + "-" + "§"(i)),
+            pagina.html_space(),
+            "td",
+            [],
+            [],
+            [ pagina.text_view(cells[i]) ]
+        ))
+        i ← i + 1
+    }
+    return tds
+}
+
+@ public
+fn table(TableProps props) → pagina.View {
+    mut list<pagina.View> children ← empty
+    if ¬ (props.caption ≡ "") {
+        children.append(pagina.element_view(
+            pagina.html_space(),
+            "caption",
+            [ pagina.text_view(props.caption) ]
+        ))
+    }
+    children.append(pagina.element_view(
+        pagina.html_space(),
+        "thead",
+        [ pagina.element_view(
+            pagina.html_space(),
+            "tr",
+            table_header_cells(props.name, props.headers)
+        ) ]
+    ))
+    mut list<pagina.View> body_rows ← empty
+    mut int r ← 0
+    while r ≺ props.rows.length() {
+        let TableRow row ← props.rows[r]
+        body_rows.append(pagina.element_view(
+            pagina.html_space(),
+            "tr",
+            table_body_cells(props.name, r, row.cells)
+        ))
+        r ← r + 1
+    }
+    children.append(pagina.element_view(
+        pagina.html_space(),
+        "tbody",
+        body_rows
+    ))
+    return pagina.element_full(
+        pagina.new_identity("ref-table-" + props.name),
+        pagina.html_space(),
+        "table",
+        [],
+        [],
+        children
+    )
+}
+
+# ===========================================================================
+# SEGMENTED-CONTROL family (ref-seg-*).
+# ===========================================================================
+
+@ public
+class SegmentedProps {
+    mut string name
+    mut string label
+    mut list<string> options
+    mut string selected
+}
+
+@ public
+fn segmented_props(string name, string label, list<string> options, string selected) → SegmentedProps {
+    return SegmentedProps { name = name, label = label, options = options, selected = selected }
+}
+
+@ public
+fn selected_text(bool selected) → string {
+    if selected then return "true"
+    return "false"
+}
+
+@ public
+fn active_tabindex(bool selected) → string {
+    if selected then return "0"
+    return "-1"
+}
+
+@ public
+fn segmented_option(string identity, string option, string tabindex, string selected) → pagina.View {
+    return pagina.element_full(
+        pagina.new_identity(identity),
+        pagina.html_space(),
+        "button",
+        [
+            pagina.Attribute { name = "role", value = "radio" },
+            pagina.Attribute { name = "aria-selected", value = selected },
+            pagina.Attribute { name = "tabindex", value = tabindex }
+        ],
+        [],
+        [ pagina.text_view(option) ]
+    )
+}
+
+@ public
+fn segmented_live_region() → pagina.View {
+    return pagina.element_full(
+        pagina.new_identity("ref-seg-live"),
+        pagina.html_space(),
+        "div",
+        [
+            pagina.Attribute { name = "role", value = "status" },
+            pagina.Attribute { name = "aria-live", value = "polite" }
+        ],
+        [],
+        []
+    )
+}
+
+# 1-based identities ref-seg-<name>-1..N, then the singleton live region.
+@ public
+fn segmented_options(SegmentedProps props) → list<pagina.View> {
+    mut list<pagina.View> options ← empty
+    mut int i ← 1
+    while i ≼ props.options.length() {
+        let string identity ← "ref-seg-" + props.name + "-" + "§"(i)
+        let string option ← props.options[i - 1]
+        let bool selected ← identity ≡ props.selected
+        options.append(segmented_option(identity, option, active_tabindex(selected), selected_text(selected)))
+        i ← i + 1
+    }
+    options.append(segmented_live_region())
+    return options
+}
+
+@ public
+fn segmented_control(SegmentedProps props) → pagina.View {
+    return pagina.element_full(
+        pagina.new_identity("ref-seg-" + props.name),
+        pagina.html_space(),
+        "div",
+        [
+            pagina.Attribute { name = "role", value = "radiogroup" },
+            pagina.Attribute { name = "aria-label", value = props.label }
+        ],
+        [],
+        segmented_options(props)
+    )
+}
+
+# ===========================================================================
+# BUTTON family (ref-button-*).
+# ===========================================================================
+
+@ public
+class ButtonProps {
+    mut string name
+    mut string label
+    mut string variant
+    mut string state
+    mut string event_name
+    mut string aria_label
+}
+
+# fix:g6-value-position — variant as a constructor VALUE fails PARSE001.
+@ public
+fn button_props(string name, string label, string variant_value, string state, string event_name, string aria_label) → ButtonProps {
+    return ButtonProps {
+        name = name,
+        label = label,
+        variant = variant_value,
+        state = state,
+        event_name = event_name,
+        aria_label = aria_label
+    }
+}
+
+@ public
+fn button_event() → string {
+    return "click"
+}
+
+# Attribute author order: aria-label? → disabled? → data-ref-variant → data-pagina.
+@ public
+fn button(ButtonProps props) → pagina.View {
+    mut list<pagina.Attribute> attributes ← empty
+    if ¬ (props.aria_label ≡ "") {
+        attributes.append(pagina.Attribute { name = "aria-label", value = props.aria_label })
+    }
+    if props.state ≡ "disabled" {
+        attributes.append(pagina.Attribute { name = "disabled", value = "" })
+    }
+    attributes.append(pagina.Attribute { name = "data-ref-variant", value = props.variant })
+    return pagina.element_full(
+        pagina.new_identity("ref-button-" + props.name),
+        pagina.html_space(),
+        "button",
+        attributes,
+        [],
+        [ pagina.text_view(props.label) ]
+    )
+}
+
+# ===========================================================================
+# FIELD family — static surface (form-*).
+# ===========================================================================
+
+@ public
+class FieldInputProps {
+    mut string name
+    mut string label
+    mut string value
+    mut string error
+    mut string disabled
+}
+
+@ public
+fn field_input_props(string name, string label, string value, string error, string disabled) → FieldInputProps {
+    return FieldInputProps {
+        name = name,
+        label = label,
+        value = value,
+        error = error,
+        disabled = disabled
+    }
+}
+
+# Non-empty error → aria-invalid "true"; otherwise "false".
+@ public
+fn field_invalid(FieldInputProps props) → string {
+    if ¬ (props.error ≡ "") then return "true"
+    return "false"
+}
+
+# Attribute author order: type → aria-label → aria-invalid → describedby? → value? → disabled? → data-pagina.
+@ public
+fn field_input(FieldInputProps props) → pagina.View {
+    mut list<pagina.Attribute> attributes ← empty
+    attributes.append(pagina.Attribute { name = "type", value = "text" })
+    attributes.append(pagina.Attribute { name = "aria-label", value = props.label })
+    attributes.append(pagina.Attribute { name = "aria-invalid", value = field_invalid(props) })
+    if ¬ (props.error ≡ "") {
+        attributes.append(pagina.Attribute { name = "aria-describedby", value = "form-error-" + props.name })
+    }
+    if ¬ (props.value ≡ "") {
+        attributes.append(pagina.Attribute { name = "value", value = props.value })
+    }
+    if props.disabled ≡ "disabled" {
+        attributes.append(pagina.Attribute { name = "disabled", value = "" })
+    }
+    return pagina.element_full(
+        pagina.new_identity("form-field-" + props.name),
+        pagina.html_space(),
+        "input",
+        attributes,
+        [],
+        []
+    )
+}
+
+# Empty error still emits the node so the association structure stays stable.
+@ public
+fn field_error_region(string name, string error) → pagina.View {
+    mut list<pagina.View> children ← empty
+    if ¬ (error ≡ "") {
+        children.append(pagina.text_view(error))
+    }
+    return pagina.element_full(
+        pagina.new_identity("form-error-" + name),
+        pagina.html_space(),
+        "div",
+        [ pagina.Attribute { name = "role", value = "alert" } ],
+        [],
+        children
+    )
+}
+
+@ public
+fn field_live_region() → pagina.View {
+    return pagina.element_full(
+        pagina.new_identity("form-live"),
+        pagina.html_space(),
+        "div",
+        [
+            pagina.Attribute { name = "role", value = "status" },
+            pagina.Attribute { name = "aria-live", value = "polite" }
+        ],
+        [],
+        []
+    )
+}
+
+@ public
+fn field_control(FieldInputProps props) → pagina.View {
+    mut list<pagina.View> children ← empty
+    children.append(field_input(props))
+    children.append(field_error_region(props.name, props.error))
+    return pagina.element_full(
+        pagina.new_identity("form-control-" + props.name),
+        pagina.html_space(),
+        "div",
+        [],
+        [],
+        children
+    )
+}
+
+# ===========================================================================
+# FIELD family — pure behavior helpers.
+# ===========================================================================
+
+# fix:snapshot-name-collision — formslib `field_event` is taken in the shared harness.
+@ public
+fn field_input_event() → string {
+    return "input"
+}
+
+# Empty value → "Required"; otherwise cleared.
+@ public
+fn field_error_for_value(string value) → string {
+    if value ≡ "" then return "Required"
+    return ""
+}
+
+# Silent when value and error are unchanged; otherwise identity + valid/invalid text.
+@ public
+fn field_announcement(FieldInputProps ante, FieldInputProps post) → string {
+    if ante.value ≡ post.value and ante.error ≡ post.error {
+        return ""
+    }
+    if ¬ (post.error ≡ "") {
+        return "form-field-" + post.name + " invalid: " + post.error
+    }
+    return "form-field-" + post.name + " valid"
+}
+
+# ===========================================================================
+# STYLE BUNDLES — identity-keyed rules, --ref-* / --form-* custom properties.
+# ===========================================================================
+
+@ public
+fn layout_style() → pagina.Style {
+    return pagina.Style {
+        rules = [
+            pagina.Rule {
+                selector = "[data-pagina='ref-layout-stack']",
+                declarations = [
+                    pagina.Declaration { name = "display", value = "flex" },
+                    pagina.Declaration { name = "flex-direction", value = "column" },
+                    pagina.Declaration { name = "gap", value = "var(--ref-layout-gap)" }
+                ]
+            },
+            pagina.Rule {
+                selector = "[data-pagina='ref-layout-grid']",
+                declarations = [
+                    pagina.Declaration { name = "display", value = "grid" },
+                    pagina.Declaration { name = "grid-template-columns", value = "repeat(2, 1fr)" },
+                    pagina.Declaration { name = "gap", value = "var(--ref-layout-gap)" }
+                ]
+            },
+            pagina.Rule {
+                selector = "[data-pagina='ref-layout-prose']",
+                declarations = [
+                    pagina.Declaration { name = "max-width", value = "var(--ref-layout-prose-measure)" },
+                    pagina.Declaration { name = "margin", value = "0 auto" }
+                ]
+            }
+        ]
+    }
+}
+
+# Heading scale: h1→xl, h2→lg, h3→md, h4→sm, h5/h6→xs.
+@ public
+fn typography_style() → pagina.Style {
+    return pagina.Style {
+        rules = [
+            pagina.Rule {
+                selector = "[data-pagina='ref-typography-heading-1']",
+                declarations = [
+                    pagina.Declaration { name = "font-size", value = "var(--ref-type-scale-xl)" },
+                    pagina.Declaration { name = "font-weight", value = "var(--ref-type-heading-weight)" },
+                    pagina.Declaration { name = "margin", value = "var(--ref-type-heading-margin)" }
+                ]
+            },
+            pagina.Rule {
+                selector = "[data-pagina='ref-typography-heading-2']",
+                declarations = [
+                    pagina.Declaration { name = "font-size", value = "var(--ref-type-scale-lg)" },
+                    pagina.Declaration { name = "font-weight", value = "var(--ref-type-heading-weight)" },
+                    pagina.Declaration { name = "margin", value = "var(--ref-type-heading-margin)" }
+                ]
+            },
+            pagina.Rule {
+                selector = "[data-pagina='ref-typography-heading-3']",
+                declarations = [
+                    pagina.Declaration { name = "font-size", value = "var(--ref-type-scale-md)" },
+                    pagina.Declaration { name = "font-weight", value = "var(--ref-type-heading-weight)" },
+                    pagina.Declaration { name = "margin", value = "var(--ref-type-heading-margin)" }
+                ]
+            },
+            pagina.Rule {
+                selector = "[data-pagina='ref-typography-heading-4']",
+                declarations = [
+                    pagina.Declaration { name = "font-size", value = "var(--ref-type-scale-sm)" },
+                    pagina.Declaration { name = "font-weight", value = "var(--ref-type-heading-weight)" },
+                    pagina.Declaration { name = "margin", value = "var(--ref-type-heading-margin)" }
+                ]
+            },
+            pagina.Rule {
+                selector = "[data-pagina='ref-typography-heading-5']",
+                declarations = [
+                    pagina.Declaration { name = "font-size", value = "var(--ref-type-scale-xs)" },
+                    pagina.Declaration { name = "font-weight", value = "var(--ref-type-heading-weight)" },
+                    pagina.Declaration { name = "margin", value = "var(--ref-type-heading-margin)" }
+                ]
+            },
+            pagina.Rule {
+                selector = "[data-pagina='ref-typography-heading-6']",
+                declarations = [
+                    pagina.Declaration { name = "font-size", value = "var(--ref-type-scale-xs)" },
+                    pagina.Declaration { name = "font-weight", value = "var(--ref-type-heading-weight)" },
+                    pagina.Declaration { name = "margin", value = "var(--ref-type-heading-margin)" }
+                ]
+            },
+            pagina.Rule {
+                selector = "[data-pagina='ref-typography-prose']",
+                declarations = [
+                    pagina.Declaration { name = "font-size", value = "var(--ref-type-scale-md)" },
+                    pagina.Declaration { name = "line-height", value = "var(--ref-type-prose-line-height)" },
+                    pagina.Declaration { name = "margin", value = "var(--ref-type-prose-margin)" }
+                ]
+            },
+            pagina.Rule {
+                selector = "[data-pagina='ref-typography-scale-xs']",
+                declarations = [
+                    pagina.Declaration { name = "font-size", value = "var(--ref-type-scale-xs)" }
+                ]
+            },
+            pagina.Rule {
+                selector = "[data-pagina='ref-typography-scale-sm']",
+                declarations = [
+                    pagina.Declaration { name = "font-size", value = "var(--ref-type-scale-sm)" }
+                ]
+            },
+            pagina.Rule {
+                selector = "[data-pagina='ref-typography-scale-md']",
+                declarations = [
+                    pagina.Declaration { name = "font-size", value = "var(--ref-type-scale-md)" }
+                ]
+            },
+            pagina.Rule {
+                selector = "[data-pagina='ref-typography-scale-lg']",
+                declarations = [
+                    pagina.Declaration { name = "font-size", value = "var(--ref-type-scale-lg)" }
+                ]
+            },
+            pagina.Rule {
+                selector = "[data-pagina='ref-typography-scale-xl']",
+                declarations = [
+                    pagina.Declaration { name = "font-size", value = "var(--ref-type-scale-xl)" }
+                ]
+            }
+        ]
+    }
+}
+
+@ public
+fn panel_style() → pagina.Style {
+    return pagina.Style {
+        rules = [
+            pagina.Rule {
+                selector = "[data-pagina^='ref-panel-']",
+                declarations = [
+                    pagina.Declaration { name = "background", value = "var(--ref-panel-surface)" },
+                    pagina.Declaration { name = "border", value = "1px solid var(--ref-panel-border)" },
+                    pagina.Declaration { name = "border-radius", value = "var(--ref-panel-radius)" },
+                    pagina.Declaration { name = "padding", value = "var(--ref-panel-padding)" }
+                ]
+            }
+        ]
+    }
+}
+
+@ public
+fn badge_style() → pagina.Style {
+    return pagina.Style {
+        rules = [
+            pagina.Rule {
+                selector = "[data-pagina^='ref-badge-']",
+                declarations = [
+                    pagina.Declaration { name = "display", value = "inline-block" },
+                    pagina.Declaration { name = "font-size", value = "var(--ref-badge-size)" },
+                    pagina.Declaration { name = "padding", value = "var(--ref-badge-padding)" },
+                    pagina.Declaration { name = "border-radius", value = "var(--ref-badge-radius)" }
+                ]
+            }
+        ]
+    }
+}
+
+@ public
+fn metric_style() → pagina.Style {
+    return pagina.Style {
+        rules = [
+            pagina.Rule {
+                selector = "[data-pagina^='ref-metric-']",
+                declarations = [
+                    pagina.Declaration { name = "margin", value = "0" },
+                    pagina.Declaration { name = "padding", value = "0" }
+                ]
+            },
+            pagina.Rule {
+                selector = "[data-pagina^='ref-metric-'] dt",
+                declarations = [
+                    pagina.Declaration { name = "font-size", value = "var(--ref-metric-label-size)" },
+                    pagina.Declaration { name = "color", value = "var(--ref-metric-label-muted)" }
+                ]
+            },
+            pagina.Rule {
+                selector = "[data-pagina^='ref-metric-'] dd",
+                declarations = [
+                    pagina.Declaration { name = "font-size", value = "var(--ref-metric-value-size)" },
+                    pagina.Declaration { name = "font-weight", value = "var(--ref-metric-value-weight)" },
+                    pagina.Declaration { name = "margin", value = "0" }
+                ]
+            }
+        ]
+    }
+}
+
+@ public
+fn table_style() → pagina.Style {
+    return pagina.Style {
+        rules = [
+            pagina.Rule {
+                selector = "[data-pagina^='ref-table-']",
+                declarations = [
+                    pagina.Declaration { name = "border-collapse", value = "collapse" },
+                    pagina.Declaration { name = "width", value = "100%" }
+                ]
+            },
+            pagina.Rule {
+                selector = "[data-pagina^='ref-table-'] th",
+                declarations = [
+                    pagina.Declaration { name = "border", value = "1px solid var(--ref-table-border)" },
+                    pagina.Declaration { name = "padding", value = "var(--ref-table-padding)" },
+                    pagina.Declaration { name = "text-align", value = "left" },
+                    pagina.Declaration { name = "font-weight", value = "var(--ref-table-header-weight)" }
+                ]
+            },
+            pagina.Rule {
+                selector = "[data-pagina^='ref-table-'] td",
+                declarations = [
+                    pagina.Declaration { name = "border", value = "1px solid var(--ref-table-border)" },
+                    pagina.Declaration { name = "padding", value = "var(--ref-table-padding)" },
+                    pagina.Declaration { name = "text-align", value = "left" }
+                ]
+            },
+            pagina.Rule {
+                selector = "[data-pagina^='ref-table-'] caption",
+                declarations = [
+                    pagina.Declaration { name = "color", value = "var(--ref-table-caption-muted)" },
+                    pagina.Declaration { name = "text-align", value = "left" }
+                ]
+            }
+        ]
+    }
+}
+
+# Prefix + role: the prefix alone would match both the group and the segments.
+@ public
+fn segmented_style() → pagina.Style {
+    return pagina.Style {
+        rules = [
+            pagina.Rule {
+                selector = "[data-pagina^='ref-seg-'][role='radiogroup']",
+                declarations = [
+                    pagina.Declaration { name = "display", value = "flex" },
+                    pagina.Declaration { name = "gap", value = "var(--ref-seg-gap)" },
+                    pagina.Declaration { name = "border-radius", value = "var(--ref-seg-radius)" }
+                ]
+            },
+            pagina.Rule {
+                selector = "[data-pagina^='ref-seg-'][role='radio']",
+                declarations = [
+                    pagina.Declaration { name = "font-size", value = "var(--ref-seg-size)" },
+                    pagina.Declaration { name = "padding", value = "var(--ref-seg-padding)" },
+                    pagina.Declaration { name = "border", value = "1px solid var(--ref-seg-border)" }
+                ]
+            },
+            pagina.Rule {
+                selector = «[data-pagina^='ref-seg-'][role='radio'][aria-selected="true"]»,
+                declarations = [
+                    pagina.Declaration { name = "border-color", value = "var(--ref-seg-selected-border)" }
+                ]
+            }
+        ]
+    }
+}
+
+@ public
+fn button_style() → pagina.Style {
+    return pagina.Style {
+        rules = [
+            pagina.Rule {
+                selector = "[data-pagina^='ref-button-']",
+                declarations = [
+                    pagina.Declaration { name = "display", value = "inline-block" },
+                    pagina.Declaration { name = "font-size", value = "var(--ref-button-size)" },
+                    pagina.Declaration { name = "padding", value = "var(--ref-button-padding)" },
+                    pagina.Declaration { name = "border", value = "1px solid var(--ref-button-border)" },
+                    pagina.Declaration { name = "border-radius", value = "var(--ref-button-radius)" },
+                    pagina.Declaration { name = "color", value = "var(--ref-button-text)" }
+                ]
+            },
+            pagina.Rule {
+                selector = "[data-pagina^='ref-button-'][data-ref-variant='primary']",
+                declarations = [
+                    pagina.Declaration { name = "background", value = "var(--ref-button-primary-background)" },
+                    pagina.Declaration { name = "color", value = "var(--ref-button-primary-text)" }
+                ]
+            },
+            pagina.Rule {
+                selector = "[data-pagina^='ref-button-'][data-ref-variant='secondary']",
+                declarations = [
+                    pagina.Declaration { name = "background", value = "var(--ref-button-secondary-background)" }
+                ]
+            },
+            pagina.Rule {
+                selector = "[data-pagina^='ref-button-'][data-ref-variant='ghost']",
+                declarations = [
+                    pagina.Declaration { name = "background", value = "var(--ref-button-ghost-background)" }
+                ]
+            },
+            pagina.Rule {
+                selector = "[data-pagina^='ref-button-']:focus-visible",
+                declarations = [
+                    pagina.Declaration { name = "outline", value = "2px solid var(--ref-button-focus)" },
+                    pagina.Declaration { name = "outline-offset", value = "2px" }
+                ]
+            },
+            pagina.Rule {
+                selector = "[data-pagina^='ref-button-']:disabled",
+                declarations = [
+                    pagina.Declaration { name = "opacity", value = "var(--ref-button-disabled-opacity)" },
+                    pagina.Declaration { name = "cursor", value = "not-allowed" }
+                ]
+            }
+        ]
+    }
+}
+
+@ public
+fn field_style() → pagina.Style {
+    return pagina.Style {
+        rules = [
+            pagina.Rule {
+                selector = "[data-pagina^='form-field-']",
+                declarations = [
+                    pagina.Declaration { name = "border-bottom", value = "2px solid var(--form-field-invalid)" },
+                    pagina.Declaration { name = "color", value = "var(--form-field-valid)" }
+                ]
+            },
+            pagina.Rule {
+                selector = "[data-pagina^='form-field-']:focus",
+                declarations = [
+                    pagina.Declaration { name = "outline", value = "2px solid var(--form-focus)" }
+                ]
+            },
+            pagina.Rule {
+                selector = "[data-pagina^='form-error-']",
+                declarations = [
+                    pagina.Declaration { name = "color", value = "var(--form-field-invalid)" },
+                    pagina.Declaration { name = "font-size", value = "0.875rem" }
+                ]
+            },
+            pagina.Rule {
+                selector = "[data-pagina='form-live']",
+                declarations = [
+                    pagina.Declaration { name = "font-weight", value = "600" },
+                    pagina.Declaration { name = "color", value = "var(--form-field-valid)" }
+                ]
+            },
+            pagina.Rule {
+                selector = "[data-pagina^='form-field-']:disabled",
+                declarations = [
+                    pagina.Declaration { name = "opacity", value = "0.6" },
+                    pagina.Declaration { name = "cursor", value = "not-allowed" }
+                ]
+            }
+        ]
+    }
+}
+
+# ===========================================================================
+# TOKENS — zero-arg pagina.Token accessors (ref.* / form.*).
+# ===========================================================================
+
+@ public
+fn ref_layout_gap() → pagina.Token {
+    return pagina.Token { name = "ref.layout.gap", value = "1rem" }
+}
+
+@ public
+fn ref_layout_prose_measure() → pagina.Token {
+    return pagina.Token { name = "ref.layout.prose.measure", value = "65ch" }
+}
+
+@ public
+fn ref_type_scale_xs() → pagina.Token {
+    return pagina.Token { name = "ref.type.scale.xs", value = "0.75rem" }
+}
+
+@ public
+fn ref_type_scale_sm() → pagina.Token {
+    return pagina.Token { name = "ref.type.scale.sm", value = "0.875rem" }
+}
+
+@ public
+fn ref_type_scale_md() → pagina.Token {
+    return pagina.Token { name = "ref.type.scale.md", value = "1rem" }
+}
+
+@ public
+fn ref_type_scale_lg() → pagina.Token {
+    return pagina.Token { name = "ref.type.scale.lg", value = "1.25rem" }
+}
+
+@ public
+fn ref_type_scale_xl() → pagina.Token {
+    return pagina.Token { name = "ref.type.scale.xl", value = "1.5rem" }
+}
+
+@ public
+fn ref_type_heading_weight() → pagina.Token {
+    return pagina.Token { name = "ref.type.heading.weight", value = "600" }
+}
+
+@ public
+fn ref_type_heading_margin() → pagina.Token {
+    return pagina.Token { name = "ref.type.heading.margin", value = "0 0 0.5rem 0" }
+}
+
+@ public
+fn ref_type_prose_line_height() → pagina.Token {
+    return pagina.Token { name = "ref.type.prose.line-height", value = "1.6" }
+}
+
+@ public
+fn ref_type_prose_margin() → pagina.Token {
+    return pagina.Token { name = "ref.type.prose.margin", value = "0 0 1rem 0" }
+}
+
+@ public
+fn ref_panel_surface() → pagina.Token {
+    return pagina.Token { name = "ref.panel.surface", value = "var(--surface-panel)" }
+}
+
+@ public
+fn ref_panel_border() → pagina.Token {
+    return pagina.Token { name = "ref.panel.border", value = "var(--border-default)" }
+}
+
+@ public
+fn ref_panel_radius() → pagina.Token {
+    return pagina.Token { name = "ref.panel.radius", value = "0.5rem" }
+}
+
+@ public
+fn ref_panel_padding() → pagina.Token {
+    return pagina.Token { name = "ref.panel.padding", value = "1rem" }
+}
+
+@ public
+fn ref_badge_size() → pagina.Token {
+    return pagina.Token { name = "ref.badge.size", value = "0.75rem" }
+}
+
+@ public
+fn ref_badge_padding() → pagina.Token {
+    return pagina.Token { name = "ref.badge.padding", value = "0.125rem 0.5rem" }
+}
+
+@ public
+fn ref_badge_radius() → pagina.Token {
+    return pagina.Token { name = "ref.badge.radius", value = "0.25rem" }
+}
+
+@ public
+fn ref_metric_label_size() → pagina.Token {
+    return pagina.Token { name = "ref.metric.label.size", value = "0.875rem" }
+}
+
+@ public
+fn ref_metric_label_muted() → pagina.Token {
+    return pagina.Token { name = "ref.metric.label.muted", value = "var(--text-muted)" }
+}
+
+@ public
+fn ref_metric_value_size() → pagina.Token {
+    return pagina.Token { name = "ref.metric.value.size", value = "1.5rem" }
+}
+
+@ public
+fn ref_metric_value_weight() → pagina.Token {
+    return pagina.Token { name = "ref.metric.value.weight", value = "600" }
+}
+
+@ public
+fn ref_table_border() → pagina.Token {
+    return pagina.Token { name = "ref.table.border", value = "var(--border-default)" }
+}
+
+@ public
+fn ref_table_padding() → pagina.Token {
+    return pagina.Token { name = "ref.table.padding", value = "0.5rem 0.75rem" }
+}
+
+@ public
+fn ref_table_header_weight() → pagina.Token {
+    return pagina.Token { name = "ref.table.header.weight", value = "600" }
+}
+
+@ public
+fn ref_table_caption_muted() → pagina.Token {
+    return pagina.Token { name = "ref.table.caption.muted", value = "var(--text-muted)" }
+}
+
+@ public
+fn ref_seg_gap() → pagina.Token {
+    return pagina.Token { name = "ref.seg.gap", value = "0.25rem" }
+}
+
+@ public
+fn ref_seg_radius() → pagina.Token {
+    return pagina.Token { name = "ref.seg.radius", value = "0.375rem" }
+}
+
+@ public
+fn ref_seg_size() → pagina.Token {
+    return pagina.Token { name = "ref.seg.size", value = "0.875rem" }
+}
+
+@ public
+fn ref_seg_padding() → pagina.Token {
+    return pagina.Token { name = "ref.seg.padding", value = "0.5rem 0.75rem" }
+}
+
+@ public
+fn ref_seg_border() → pagina.Token {
+    return pagina.Token { name = "ref.seg.border", value = "var(--border-default)" }
+}
+
+@ public
+fn ref_seg_selected_border() → pagina.Token {
+    return pagina.Token { name = "ref.seg.selected.border", value = "var(--accent-primary)" }
+}
+
+@ public
+fn ref_button_size() → pagina.Token {
+    return pagina.Token { name = "ref.button.size", value = "0.875rem" }
+}
+
+@ public
+fn ref_button_padding() → pagina.Token {
+    return pagina.Token { name = "ref.button.padding", value = "0.5rem 1rem" }
+}
+
+@ public
+fn ref_button_radius() → pagina.Token {
+    return pagina.Token { name = "ref.button.radius", value = "0.25rem" }
+}
+
+@ public
+fn ref_button_border() → pagina.Token {
+    return pagina.Token { name = "ref.button.border", value = "var(--border-default)" }
+}
+
+@ public
+fn ref_button_text() → pagina.Token {
+    return pagina.Token { name = "ref.button.text", value = "var(--text-primary)" }
+}
+
+@ public
+fn ref_button_primary_background() → pagina.Token {
+    return pagina.Token { name = "ref.button.primary.background", value = "var(--accent-primary)" }
+}
+
+@ public
+fn ref_button_primary_text() → pagina.Token {
+    return pagina.Token { name = "ref.button.primary.text", value = "var(--surface-canvas)" }
+}
+
+@ public
+fn ref_button_secondary_background() → pagina.Token {
+    return pagina.Token { name = "ref.button.secondary.background", value = "var(--surface-panel)" }
+}
+
+@ public
+fn ref_button_ghost_background() → pagina.Token {
+    return pagina.Token { name = "ref.button.ghost.background", value = "transparent" }
+}
+
+@ public
+fn ref_button_focus() → pagina.Token {
+    return pagina.Token { name = "ref.button.focus", value = "var(--accent-primary)" }
+}
+
+@ public
+fn ref_button_disabled_opacity() → pagina.Token {
+    return pagina.Token { name = "ref.button.disabled.opacity", value = "0.6" }
+}
+
+# Accessor names are formslib-collision-free; token names stay form.field.* / form.focus.
+@ public
+fn field_invalid_token() → pagina.Token {
+    return pagina.Token { name = "form.field.invalid", value = "#dc2626" }
+}
+
+@ public
+fn field_valid_token() → pagina.Token {
+    return pagina.Token { name = "form.field.valid", value = "#16a34a" }
+}
+
+@ public
+fn field_focus_token() → pagina.Token {
+    return pagina.Token { name = "form.focus", value = "#2563eb" }
+}
+
+# Assembly-input convenience; consumers may still collect accessors individually.
+@ public
+fn reference_tokens() → list<pagina.Token> {
+    return [
+        ref_layout_gap(),
+        ref_layout_prose_measure(),
+        ref_type_scale_xs(),
+        ref_type_scale_sm(),
+        ref_type_scale_md(),
+        ref_type_scale_lg(),
+        ref_type_scale_xl(),
+        ref_type_heading_weight(),
+        ref_type_heading_margin(),
+        ref_type_prose_line_height(),
+        ref_type_prose_margin(),
+        ref_panel_surface(),
+        ref_panel_border(),
+        ref_panel_radius(),
+        ref_panel_padding(),
+        ref_badge_size(),
+        ref_badge_padding(),
+        ref_badge_radius(),
+        ref_metric_label_size(),
+        ref_metric_label_muted(),
+        ref_metric_value_size(),
+        ref_metric_value_weight(),
+        ref_table_border(),
+        ref_table_padding(),
+        ref_table_header_weight(),
+        ref_table_caption_muted(),
+        ref_seg_gap(),
+        ref_seg_radius(),
+        ref_seg_size(),
+        ref_seg_padding(),
+        ref_seg_border(),
+        ref_seg_selected_border(),
+        ref_button_size(),
+        ref_button_padding(),
+        ref_button_radius(),
+        ref_button_border(),
+        ref_button_text(),
+        ref_button_primary_background(),
+        ref_button_primary_text(),
+        ref_button_secondary_background(),
+        ref_button_ghost_background(),
+        ref_button_focus(),
+        ref_button_disabled_opacity(),
+        field_invalid_token(),
+        field_valid_token(),
+        field_focus_token()
+    ]
+}

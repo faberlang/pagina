@@ -1,0 +1,13 @@
+[[package]]
+name = "pagina"
+version = "0.0.0"
+source = "path"
+package_root = "../.."
+kind = "lib"
+target_language = "ts"
+target_triple = "browser"
+target_manifest = ""
+interface_root = "../../src"
+artifact = ""
+crate = "pagina"
+rustc = ""

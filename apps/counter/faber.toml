@@ -1,0 +1,24 @@
+[package]
+name = "pagina-counter"
+version = "0.1.0"
+edition = "balbus"
+
+[paths]
+entry = "main.fab"
+
+[build]
+target = "ts"
+kind = "bin"
+
+[product]
+kind = "browser-app"
+emit = "typescript"
+out = "dist"
+templates = "pages"
+styles = "styles"
+
+[dependencies]
+pagina = "0.0.0"
+
+[reader]
+locale = "en"

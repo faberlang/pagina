@@ -1,0 +1,340 @@
+[shim]
+path = "runtime/dom.ts"
+
+# pagina/bindings/ts.toml — the pagina-owned DOM host binding (web-surface-import
+# U2, web-import-u2-pagina-dom-runtime-bindings; DELIVERY.md §U2 + §5.2).
+# Route -> runtime symbol binding table: every pagina:dom route mirrors one
+# `fn` in src/dom.fab and one exported function in runtime/dom.ts (the
+# `webDom*` symbols are KEPT — the documented host-binding contract). The
+# opener/result fields are en Faber type names taken from the fn signature
+# (`string`, `void`, `bool`, `int`, `list<Element>`, `Scope`, `Element`,
+# `DomNode`, `Subscription`, `SubmitOptions`, `FetchRequest`,
+# `FetchResponse`, …); tests/contract-test.ts verifies them mechanically
+# (the en-adjusted plain-text cross-check of .fab ↔ ts.toml ↔ runtime).
+# The route keys are re-keyed from faber-web's `web:dom.X` → `pagina:dom.X`;
+# the one recorded rename: `pagina:dom.input_value` → `webDomValue`
+# (fix:sem005-renamed — the en type keyword `value`; §5.2).
+
+[functions."pagina:dom.scope"]
+symbol = "webDomScope"
+opener = "string"
+result = "Scope"
+
+[functions."pagina:dom.query"]
+symbol = "webDomQuery"
+opener = "Scope, string"
+result = "Element"
+
+[functions."pagina:dom.require"]
+symbol = "webDomRequire"
+opener = "Scope, string"
+result = "Element"
+
+[functions."pagina:dom.all"]
+symbol = "webDomAll"
+opener = "Scope, string"
+result = "list<Element>"
+
+[functions."pagina:dom.snapshot"]
+symbol = "webDomSnapshot"
+opener = "Scope"
+result = "list<DomNode>"
+
+[functions."pagina:dom.text_set"]
+symbol = "webDomTextSet"
+opener = "Element, string"
+result = "void"
+
+[functions."pagina:dom.attr_set"]
+symbol = "webDomAttrSet"
+opener = "Element, string, string"
+result = "void"
+
+[functions."pagina:dom.attr_remove"]
+symbol = "webDomAttrRemove"
+opener = "Element, string"
+result = "void"
+
+[functions."pagina:dom.class_add"]
+symbol = "webDomClassAdd"
+opener = "Element, string"
+result = "void"
+
+[functions."pagina:dom.class_remove"]
+symbol = "webDomClassRemove"
+opener = "Element, string"
+result = "void"
+
+[functions."pagina:dom.class_toggle"]
+symbol = "webDomClassToggle"
+opener = "Element, string"
+result = "void"
+
+[functions."pagina:dom.on"]
+symbol = "webDomOn"
+opener = "Element, string, EventHandler"
+result = "Subscription"
+
+[functions."pagina:dom.unsubscribe"]
+symbol = "webDomUnsubscribe"
+opener = "Subscription"
+result = "void"
+
+[functions."pagina:dom.input_value"]
+symbol = "webDomValue"
+opener = "Element"
+result = "string"
+
+[functions."pagina:dom.value_set"]
+symbol = "webDomValueSet"
+opener = "Element, string"
+result = "void"
+
+[functions."pagina:dom.on_input"]
+symbol = "webDomOnInput"
+opener = "Element, InputHandler"
+result = "Subscription"
+
+[functions."pagina:dom.on_submit"]
+symbol = "webDomOnSubmit"
+opener = "Element, SubmitOptions, SubmitHandler"
+result = "Subscription"
+
+[functions."pagina:dom.on_frame"]
+symbol = "webDomOnFrame"
+opener = "FrameHandler"
+result = "Subscription"
+
+[functions."pagina:dom.on_resize"]
+symbol = "webDomOnResize"
+opener = "ResizeHandler"
+result = "Subscription"
+
+[functions."pagina:dom.on_keyboard"]
+symbol = "webDomOnKeyboard"
+opener = "Element, string, KeyboardHandler"
+result = "Subscription"
+
+[functions."pagina:dom.on_pointer"]
+symbol = "webDomOnPointer"
+opener = "Element, string, PointerHandler"
+result = "Subscription"
+
+[functions."pagina:dom.on_focus"]
+symbol = "webDomOnFocus"
+opener = "Element, string, FocusHandler"
+result = "Subscription"
+
+[functions."pagina:dom.pointer_lock_state"]
+symbol = "webDomPointerLockState"
+opener = "Element"
+result = "PointerLockState"
+
+[functions."pagina:dom.request_pointer_lock"]
+symbol = "webDomRequestPointerLock"
+opener = "Element"
+result = "PointerLockState"
+
+[functions."pagina:dom.exit_pointer_lock"]
+symbol = "webDomExitPointerLock"
+opener = ""
+result = "PointerLockState"
+
+[functions."pagina:dom.on_pointer_lock"]
+symbol = "webDomOnPointerLock"
+opener = "Element, PointerLockHandler"
+result = "Subscription"
+
+[functions."pagina:dom.prevent_default"]
+symbol = "webDomPreventDefault"
+opener = "DomEvent"
+result = "DomEvent"
+
+[functions."pagina:dom.fetch_text"]
+symbol = "webDomFetchText"
+opener = "FetchRequest"
+result = "FetchResponse"
+
+# pagina:canvas2d — the Canvas2D drawing-surface binding (web-surface-import
+# U3, web-import-u3-pagina-canvas2d; DELIVERY.md §U3). The per-stem shim:
+# stems without an entry fall back to the package-level [shim] (dom); the
+# canvas2d stem wires to its own runtime shim. Every pagina:canvas2d route
+# mirrors one `fn` in src/canvas2d.fab and one exported function in
+# runtime/canvas2d.ts (the `webCanvas2d*` symbols are KEPT — the
+# documented host-binding contract). The opener/result fields are en Faber
+# type names taken from the fn signature (`f64` is a language scalar width
+# spelling — never localizes); tests/contract-test.ts verifies the
+# bijection mechanically.
+
+[shims.canvas2d]
+path = "runtime/canvas2d.ts"
+
+[functions."pagina:dom.html_set"]
+symbol = "webDomHtmlSet"
+opener = "Element, string"
+result = "void"
+
+[functions."pagina:dom.on_action"]
+symbol = "webDomOnAction"
+opener = "Element, string, ActionHandler"
+result = "Subscription"
+
+[functions."pagina:dom.focus"]
+symbol = "webDomFocus"
+opener = "Element"
+result = "void"
+
+[functions."pagina:dom.location_hash"]
+symbol = "webDomLocationHash"
+opener = ""
+result = "string"
+
+[functions."pagina:dom.on_hash"]
+symbol = "webDomOnHash"
+opener = "HashHandler"
+result = "Subscription"
+
+[functions."pagina:canvas2d.canvas2d_context"]
+symbol = "webCanvas2dContext"
+opener = "Element"
+result = "Canvas2DContext"
+
+[functions."pagina:canvas2d.canvas2d_save"]
+symbol = "webCanvas2dSave"
+opener = "Canvas2DContext"
+result = "void"
+
+[functions."pagina:canvas2d.canvas2d_restore"]
+symbol = "webCanvas2dRestore"
+opener = "Canvas2DContext"
+result = "void"
+
+[functions."pagina:canvas2d.canvas2d_translate"]
+symbol = "webCanvas2dTranslate"
+opener = "Canvas2DContext, f64, f64"
+result = "void"
+
+[functions."pagina:canvas2d.canvas2d_rotate"]
+symbol = "webCanvas2dRotate"
+opener = "Canvas2DContext, f64"
+result = "void"
+
+[functions."pagina:canvas2d.canvas2d_scale"]
+symbol = "webCanvas2dScale"
+opener = "Canvas2DContext, f64, f64"
+result = "void"
+
+[functions."pagina:canvas2d.canvas2d_set_transform"]
+symbol = "webCanvas2dSetTransform"
+opener = "Canvas2DContext, f64, f64, f64, f64, f64, f64"
+result = "void"
+
+[functions."pagina:canvas2d.canvas2d_clear_rect"]
+symbol = "webCanvas2dClearRect"
+opener = "Canvas2DContext, f64, f64, f64, f64"
+result = "void"
+
+[functions."pagina:canvas2d.canvas2d_fill_rect"]
+symbol = "webCanvas2dFillRect"
+opener = "Canvas2DContext, f64, f64, f64, f64"
+result = "void"
+
+[functions."pagina:canvas2d.canvas2d_stroke_rect"]
+symbol = "webCanvas2dStrokeRect"
+opener = "Canvas2DContext, f64, f64, f64, f64"
+result = "void"
+
+[functions."pagina:canvas2d.canvas2d_set_fill_style"]
+symbol = "webCanvas2dSetFillStyle"
+opener = "Canvas2DContext, string"
+result = "void"
+
+[functions."pagina:canvas2d.canvas2d_set_stroke_style"]
+symbol = "webCanvas2dSetStrokeStyle"
+opener = "Canvas2DContext, string"
+result = "void"
+
+[functions."pagina:canvas2d.canvas2d_begin_path"]
+symbol = "webCanvas2dBeginPath"
+opener = "Canvas2DContext"
+result = "void"
+
+[functions."pagina:canvas2d.canvas2d_move_to"]
+symbol = "webCanvas2dMoveTo"
+opener = "Canvas2DContext, f64, f64"
+result = "void"
+
+[functions."pagina:canvas2d.canvas2d_line_to"]
+symbol = "webCanvas2dLineTo"
+opener = "Canvas2DContext, f64, f64"
+result = "void"
+
+[functions."pagina:canvas2d.canvas2d_close_path"]
+symbol = "webCanvas2dClosePath"
+opener = "Canvas2DContext"
+result = "void"
+
+[functions."pagina:canvas2d.canvas2d_arc"]
+symbol = "webCanvas2dArc"
+opener = "Canvas2DContext, f64, f64, f64, f64, f64"
+result = "void"
+
+[functions."pagina:canvas2d.canvas2d_ellipse"]
+symbol = "webCanvas2dEllipse"
+opener = "Canvas2DContext, f64, f64, f64, f64, f64, f64, f64"
+result = "void"
+
+[functions."pagina:canvas2d.canvas2d_fill"]
+symbol = "webCanvas2dFill"
+opener = "Canvas2DContext"
+result = "void"
+
+[functions."pagina:canvas2d.canvas2d_stroke"]
+symbol = "webCanvas2dStroke"
+opener = "Canvas2DContext"
+result = "void"
+
+[functions."pagina:canvas2d.canvas2d_clip"]
+symbol = "webCanvas2dClip"
+opener = "Canvas2DContext"
+result = "void"
+
+[functions."pagina:canvas2d.canvas2d_fill_text"]
+symbol = "webCanvas2dFillText"
+opener = "Canvas2DContext, string, f64, f64"
+result = "void"
+
+[functions."pagina:canvas2d.canvas2d_set_font"]
+symbol = "webCanvas2dSetFont"
+opener = "Canvas2DContext, string"
+result = "void"
+
+[functions."pagina:canvas2d.canvas2d_set_text_align"]
+symbol = "webCanvas2dSetTextAlign"
+opener = "Canvas2DContext, string"
+result = "void"
+
+[functions."pagina:canvas2d.canvas2d_set_text_baseline"]
+symbol = "webCanvas2dSetTextBaseline"
+opener = "Canvas2DContext, string"
+result = "void"
+
+[functions."pagina:canvas2d.canvas2d_path2d_new"]
+symbol = "webCanvas2dPath2DNew"
+opener = ""
+result = "Path2D"
+
+[functions."pagina:canvas2d.canvas2d_path2d_new_from_svg"]
+symbol = "webCanvas2dPath2DNewFromSvg"
+opener = "string"
+result = "Path2D"
+
+[functions."pagina:canvas2d.canvas2d_path2d_fill"]
+symbol = "webCanvas2dPath2DFill"
+opener = "Canvas2DContext, Path2D"
+result = "void"
+
+[functions."pagina:canvas2d.canvas2d_path2d_stroke"]
+symbol = "webCanvas2dPath2DStroke"
+opener = "Canvas2DContext, Path2D"
+result = "void"

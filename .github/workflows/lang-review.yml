@@ -1,0 +1,25 @@
+name: Language review
+run-name: "Language review (${{ inputs.issue || format('up to {0} issues', inputs.max_issues || '3') }})"
+
+on:
+  workflow_dispatch:
+    inputs:
+      issue:
+        description: Single issue number
+        required: false
+        default: ""
+      max_issues:
+        description: Maximum unreviewed language issues
+        required: false
+        default: "3"
+
+permissions:
+  contents: read
+  issues: write
+
+jobs:
+  lang-review:
+    uses: faberlang/.github/.github/workflows/org-lang-review.yml@main
+    with:
+      issue: ${{ inputs.issue }}
+      max_issues: ${{ inputs.max_issues || '3' }}

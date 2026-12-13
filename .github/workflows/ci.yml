@@ -1,0 +1,97 @@
+# Checks the pagina library source, and pagina as imported by a consumer, with a released faber. It runs
+# on a GitHub-hosted runner and builds no compiler: it downloads faber from faberlang/releases (default
+# `faber-edge`, the newest build of radix main) and runs scripta/check-src, check-consumer,
+# check-locale-la and check-apps.
+#
+# The nightly run is what catches a Faber language change that breaks pagina.
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  schedule:
+    - cron: "45 8 * * *"      # 03:45 EST, after radix's nightly runs
+  workflow_dispatch:
+    inputs:
+      faber:
+        description: "faberlang/releases tag to check with (faber-edge, or a faber-vX.Y.Z release)"
+        required: false
+        default: faber-edge
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      TRIPLE: x86_64-unknown-linux-gnu
+      FABER_TAG: ${{ inputs.faber || 'faber-edge' }}
+    steps:
+      # The checkout sits at libs/pagina so libs/ is a library home that holds only pagina.
+      - uses: actions/checkout@v4
+        with:
+          path: libs/pagina
+
+      - name: Take faber (${{ env.FABER_TAG }})
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          d="$RUNNER_TEMP/faber"; rm -rf "$d"; mkdir -p "$d"
+          gh release download "$FABER_TAG" --repo faberlang/releases --dir "$d" \
+            --pattern "faber-v*-$TRIPLE.tar.gz" --pattern "faber-v*-$TRIPLE.tar.gz.sha256" \
+            --pattern "faber-v*-$TRIPLE.identity.json"
+          (cd "$d" && sha256sum -c ./*.tar.gz.sha256)
+          tar xzf "$d"/*.tar.gz -C "$d"
+          echo "FABER_BIN=$d/bin/faber" >> "$GITHUB_ENV"
+          commit=$(python3 -c 'import glob, json, sys; print(json.load(open(glob.glob(sys.argv[1] + "/*.identity.json")[0]))["sourceCommit"])' "$d")
+          echo "faber from $FABER_TAG, radix ${commit:0:10}: $("$d/bin/faber" --version 2>&1 | head -n 1)" | tee -a "$GITHUB_STEP_SUMMARY"
+
+      # faber build of a browser-app product runs tsc from PATH.
+      - name: Take TypeScript
+        run: npm install --global --no-fund --no-audit typescript@6.0.3 && tsc --version
+
+      - name: Check the DOM binding contract (check-contract)
+        working-directory: libs/pagina
+        run: ./scripta/check-contract
+
+      - name: Check the library source (check-src)
+        working-directory: libs/pagina
+        env:
+          LIBRARY_HOME: ${{ github.workspace }}/libs
+        run: ./scripta/check-src
+
+      # A file inside the repo is part of the pagina package, so check-src never loads pagina the way a
+      # consumer does. These two import it from outside, in English and in Latin.
+      - name: Import as an English consumer (check-consumer)
+        if: ${{ !cancelled() && env.FABER_BIN != '' }}
+        working-directory: libs/pagina
+        env:
+          LIBRARY_HOME: ${{ github.workspace }}/libs
+        run: ./scripta/check-consumer
+
+      - name: Import as a Latin consumer (check-locale-la)
+        if: ${{ !cancelled() && env.FABER_BIN != '' }}
+        working-directory: libs/pagina
+        env:
+          FABER_LIBRARY_HOME: ${{ github.workspace }}/libs
+        run: ./scripta/check-locale-la
+
+      # faber check, faber build, then each app's tests/browser.test.mjs in the
+      # runner's preinstalled headless Chrome.
+      - name: Build and drive the browser apps (check-apps)
+        if: ${{ !cancelled() && env.FABER_BIN != '' }}
+        working-directory: libs/pagina
+        env:
+          LIBRARY_HOME: ${{ github.workspace }}/libs
+          PAGINA_BROWSER: "1"
+          # Ubuntu 24.04 blocks Chrome's user-namespace sandbox for unprivileged users.
+          CHROME_FLAGS: --no-sandbox
+        run: ./scripta/check-apps

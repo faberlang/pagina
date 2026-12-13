@@ -1,0 +1,787 @@
+#!/usr/bin/env bash
+# pagina/scripta/check-reference — the Stage 5 U2/U3/U4/U5/U6/U7/U8 browser-proof
+# gate for the reference catalog (pagina:reference — the layout + typography
+# families, U2; the panel + badge + metric families, U3; the table family,
+# U4; the segmented-control family, U5; the button family, U6; the field
+# family, U7 + the field BEHAVIOR case, U8).
+#
+# The Stage 4 interactive-seam mechanics (the check-forms-interactive
+# pattern): assembles the canary-app's REAL-IMPORT composition (pagina:dom
+# + pagina:browser + pagina:reference + formslib + extensionlib — all
+# through the NORMAL package interface) and executes the mount +
+# structure/a11y proof against the DOCUMENTED pagina host binding
+# (web-surface-import U4: the seam flips from faber-web's web:dom to
+# pagina's own pagina:dom) — the ACTUAL route:
+#
+#   pagina:dom import → the generated provider reference (the emitted pagina:dom
+#   module — the bare Scope/DomNode types) → the bindings/ts.toml
+#   mapping (pagina:dom.snapshot → webDomSnapshot, …) → the runtime/dom.ts
+#   implementation (pagina's ACTUAL runtime source — the faber-web copy
+#   adapted to the en `identity` field — included verbatim, export
+#   keywords stripped).
+#
+# Each family mounts through pagina.browser.mount (the app's own seam fns
+# mount_layout / mount_typography — dom.scope + browser.mount) against the
+# host binding; the structure/a11y asserts hold (node exit 0, fail-closed,
+# synchronous-only — the routed async-gap boundary). The U4 table case also
+# executes the DECLARED consumer-plan interaction case: the table is
+# stateless (D1 — a declared keyboard/sort interaction stays in the
+# consumer plan), so the host driver runs the consumer's scripted
+# row-navigation plan (ArrowDown/ArrowUp focus movement across the
+# ref-table-* cell identities + deterministic focus restoration),
+# fail-closed. A third case mounts a composition that REUSES the static
+# ref-typography-prose identity and asserts the documented
+# duplicate-identity diagnosis (never a silent bind, identity-hydration.md
+# §6).
+#
+# Stage 5 U5: the segmented-control case mounts the RE-HOMED catalog
+# control (ref-seg-* identities) through the app's seam fn (mount_segmented)
+# and executes the SCRIPTED INTERACTION case (the Stage 3 §5 sequence
+# shape): pointer select → announce once, pointer no-op → silent (the §1.5
+# no-op rule), arrows/Home/End → focus only (silent), Space/Enter →
+# select + announce, focus restoration across a replace (the effects read
+# through pagina.effect_identity). The behavior plan is the canary's
+# APP-TYPED plan (D1 — re-targeted to the ref-seg-* identities, emitted in
+# this assembly). Note: the canary-app imports pagina:reference under the
+# alias `reference` (the `ref` alias is a reserved en keyword (the `de`
+# keyword's EN spelling) — qualified TYPE references under it fail
+# PARSE001; the alias const `reference` aliases the REF_NS binding).
+set -euo pipefail
+
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+source "$ROOT/scripta/graph.sh"
+source "$ROOT/scripta/runtime-link.sh"
+SCRATCH="$(mktemp -d "${TMPDIR:-/tmp}/pagina-u2-reference.XXXXXX")"
+trap 'rm -rf "$SCRATCH"' EXIT
+
+if [[ -n "${RADIX_ROOT:-}" ]]; then
+  RADIX="$RADIX_ROOT"
+elif [[ -d "$ROOT/../radix/crates/radix" ]]; then
+  RADIX="$ROOT/../radix"
+else
+  RADIX="$ROOT/../../../radix"
+fi
+
+if [[ ! -d "$RADIX/crates/radix" ]]; then
+  echo "check-reference: missing radix checkout at $RADIX" >&2
+  exit 1
+fi
+
+# `faber check`/`faber emit` own package-aware analysis and resolve sibling
+# provider imports through --library-home; `radix check`/`radix emit` are
+# single-file only and have no library home, so a file that imports a sibling
+# module (pagina:validate, pagina:dom, …) fails there. The retired
+# FABER_LIBRARY_HOME env branch is not read, so the flag is passed explicitly.
+FABER_BIN="${FABER_BIN:-$RADIX/target/debug/faber}"
+if [[ ! -x "$FABER_BIN" ]]; then
+  (cd "$RADIX" && cargo build -q -p faber)
+fi
+RADIX_BIN="$FABER_BIN"
+
+export FABER_LIBRARY_HOME="$ROOT/proof/benchmark/libhome"
+
+echo "check-reference: radix check the real-import composition (benchmark libhome)"
+"$FABER_BIN" check --library-home "$FABER_LIBRARY_HOME" --locale en "$ROOT/proof/benchmark/canary-app/src/main.fab"
+"$FABER_BIN" check --library-home "$FABER_LIBRARY_HOME" --locale en "$ROOT/src/reference.fab"
+
+echo "check-reference: TS emit the module graph (valida / pagina / browser / extension / forms / reference / harness dom / main + the pagina:dom seam)"
+emit_module "$ROOT/src/validate.fab" "pagina-validate.ts"
+emit_module "$ROOT/src/pagina.fab" "pagina-pagina.ts"
+emit_module "$ROOT/src/browser.fab" "pagina-browser.ts"
+emit_module "$ROOT/proof/benchmark/extension-lib/src/extension.fab" "extensionlib-extension.ts"
+emit_module "$ROOT/proof/extension-forms/src/forms.fab" "formslib-forms.ts"
+emit_module "$ROOT/src/reference.fab" "pagina-reference.ts"
+# Stage 5 U9: the AUTHORED fake DOM (Faber source -> the emitted module).
+emit_module "$ROOT/scripta/harness_dom.fab" "pagina-harness-dom.ts"
+emit_module "$ROOT/proof/benchmark/canary-app/src/main.fab" "main.ts"
+# The pagina:dom seam: the bindings/ts.toml mapping over pagina's ACTUAL host
+# runtime (runtime/dom.ts), resolved by the graph's `./pagina-dom.js` import.
+write_dom_seam
+link_faber_runtime check-reference "$RADIX" "$SCRATCH"
+printf '{ "type": "module" }\n' > "$SCRATCH/package.json"
+
+{
+  # The driver rides IN the canary-app module (it reads the app's top-level
+  # seam fns and its pagina/browser/reference namespace imports); the fake DOM
+  # and the host runtime arrive as real imports.
+  echo
+  echo "import { $(module_import_names pagina-harness-dom.ts) } from \"./pagina-harness-dom.js\";"
+  echo 'import { webDomValue, webDomSnapshot } from "./pagina-dom-runtime.js";'
+  echo 'type Mounted = browser.Mounted;'
+  echo 'type Update = pagina.Update;'
+} > "$SCRATCH/host-driver.ts"
+cat >> "$SCRATCH/host-driver.ts" <<'HOST_DRIVER'
+// ---- node host environment (Stage 5 U9: the AUTHORED fake DOM) ---------
+// The fake DOM is Faber source (scripta/harness_dom.fab emitted to TS) —
+// the embedded fake-DOM classes are REMOVED at U9. The driver rides the
+// emitted function surface (web_dom_*, element_*, doc_*, fake_event_*,
+// execute_mount_plan). The pagina runtime/dom.ts (assembled verbatim
+// above, TS by contract) calls the METHOD bridge on the fake nodes — the
+// authored genus methods (querySelector/querySelectorAll/getAttribute) +
+// the tagName field satisfy it. The global installation stays at the
+// driver boundary.
+const installFakeDom = (): FakeDocument => {
+  const doc = fake_document();
+  const root = fake_element("div");
+  element_attr_set(root, "id", "root");
+  element_append_child(doc.body, root);
+  globalThis.document = doc as unknown as Document;
+  globalThis.window = { addEventListener() {}, removeEventListener() {}, innerWidth: 800, innerHeight: 600, devicePixelRatio: 1 } as unknown as Window & typeof globalThis;
+  globalThis.requestAnimationFrame = (cb: (t: number) => void) => setTimeout(() => cb(Date.now()), 16);
+  globalThis.cancelAnimationFrame = (id: unknown) => clearTimeout(id as any);
+  globalThis.fetch = () => Promise.reject(new Error("no fetch in the reference gate"));
+  return doc;
+};
+
+// ---- scripted mount + structure/a11y driver (the check-reference gate) ---
+const assert = (cond: boolean, msg: string): void => { if (!cond) throw new Error(`check-reference assert failed: ${msg}`); };
+const doc = installFakeDom();
+const identityNodes = (): FakeElement[] => doc_query_all(doc, "[data-pagina]");
+const byIdentity = (id: string): FakeElement | undefined => identityNodes().find((n) => n.data_pagina === id);
+const plantRegion = (selector: string, markup: string): void => {
+  const region = doc_query_selector(doc, selector)!;
+  element_clear_children(region);
+  for (const node of parse_fragment(markup)) element_append_child(region, node);
+};
+const textOf = (id: string): string => {
+  const n = byIdentity(id);
+  return n === undefined ? "" : element_text(n);
+};
+
+// --- 1. the layout family mounts through pagina.browser.mount --------------
+// Hydration: the region is pre-rendered with the SAME composition — the
+// typed snapshot read (webDomSnapshot) makes every matching identity bind.
+const layoutMarkup = pagina.html_view(layout_composition()) ?? "";
+plantRegion("#root", layoutMarkup);
+const lm = mount_layout("#root") as Mounted;
+assert(lm !== null, "layout mount returns a plan");
+assert(lm.identities.length === 5, "layout identities: wrapper + stack + grid + prose + paragraph");
+assert(lm.bindings.every((l) => l.status === "bind"), "hydration: every layout identity binds (the dom.snapshot read)");
+// The semantic containers + the structure (campaign §8 — the documented
+// layout structure): the stack carries the rows' text, the grid carries
+// the columns' text (text views serialize as one contiguous text run — no
+// wrappers), the prose measure wraps a paragraph.
+assert(byIdentity("ref-layout-stack") !== undefined, "stack container present");
+assert(textOf("ref-layout-stack") === "row onerow two", "stack carries the two rows' text");
+assert(byIdentity("ref-layout-grid") !== undefined, "grid container present");
+assert(textOf("ref-layout-grid") === "column onecolumn two", "grid carries the two columns' text");
+assert(byIdentity("ref-layout-prose") !== undefined, "prose measure present");
+assert(byIdentity("ref-layout-prose")!.children.length === 1 && byIdentity("ref-layout-prose")!.children[0].tagName === "p", "prose measure wraps a paragraph (prose semantics)");
+
+// --- 2. the typography family mounts + the a11y structure holds ----------
+const typographyMarkup = pagina.html_view(typography_composition()) ?? "";
+plantRegion("#root", typographyMarkup);
+const tm = mount_typography("#root") as Mounted;
+assert(tm !== null, "typography mount returns a plan");
+assert(tm.identities.length === 7, "typography identities: wrapper + h1 + h2 + prose + strong + lg + xs");
+assert(tm.bindings.every((l) => l.status === "bind"), "hydration: every typography identity binds");
+// The heading hierarchy: the rank is the native tag (h1/h2 — screen
+// readers expose the hierarchy; never color-only communication).
+assert(byIdentity("ref-typography-heading-1")?.tagName === "h1", "heading-1 is a native h1 (hierarchy)");
+assert(byIdentity("ref-typography-heading-2")?.tagName === "h2", "heading-2 is a native h2 (hierarchy)");
+// Prose semantics.
+assert(byIdentity("ref-typography-prose")?.tagName === "p", "prose is a native p");
+// Semantic emphasis — never color-only communication: the meaning rides
+// the semantic strong tag; no color/state-carrying attribute exists.
+const strong = byIdentity("ref-typography-emphasis-strong");
+assert(strong !== undefined && strong.tagName === "strong", "emphasis is a semantic strong");
+assert(element_text(strong!) === "emphasis", "emphasis text present");
+assert(element_attr_get(strong!, "style") === null && element_attr_get(strong!, "class") === null, "emphasis carries no style/class (the meaning is the markup)");
+// The type scale: decorative sizing spans at the documented steps.
+assert(byIdentity("ref-typography-scale-lg")?.tagName === "span", "scale-lg is a span");
+assert(byIdentity("ref-typography-scale-xs")?.tagName === "span", "scale-xs is a span");
+
+// --- 3. the duplicate-identity policy on a reused catalog component ------
+// The static ref-typography-prose identity reused twice is DIAGNOSED (the
+// browser lifecycle's ambiguity policy, identity-hydration.md §6) — never
+// a silent bind: the binding status for the duplicated identity is
+// "create".
+const dupMarkup = pagina.html_view(duplicate_prose_composition()) ?? "";
+plantRegion("#root", dupMarkup);
+const dm = browser.mount(web_dom_scope(doc, "#root"), duplicate_prose_composition(), reference_theme()) as Mounted;
+assert(dm !== null, "duplicate case: mount returns a plan");
+assert(dm.diagnostics.includes("duplicate:ref-typography-prose"), "reuse of the static identity is diagnosed (never a silent bind)");
+const dupBinding = dm.bindings.find((b) => b.identity === "ref-typography-prose");
+assert(dupBinding !== undefined && dupBinding.status === "create", "the duplicated identity creates (never silently binds)");
+
+// --- 4. the panel family mounts + the region-landmark structure ----------
+// Theme-surface semantics: the panel is a region landmark with an
+// accessible name (aria-label); the surface color comes from the tokens
+// (never a hardcoded color in the rendered bytes).
+const panelMarkup = pagina.html_view(panel_composition()) ?? "";
+plantRegion("#root", panelMarkup);
+const pm = mount_panel("#root") as Mounted;
+assert(pm !== null, "panel mount returns a plan");
+assert(pm.identities.length === 3, "panel identities: wrapper + panel + prose paragraph");
+assert(pm.bindings.every((l) => l.status === "bind"), "hydration: every panel identity binds");
+const panelNode = byIdentity("ref-panel-status");
+assert(panelNode !== undefined && element_attr_get(panelNode, "role") === "region", "panel is a region landmark");
+assert(element_attr_get(panelNode!, "aria-label") === "Status panel", "panel accessible name (aria-label)");
+// No hardcoded color in the panel bytes: the surface is a var() reference
+// to the --ref-panel-surface token (theme-surface semantics).
+assert(element_attr_get(panelNode!, "style") === null, "panel carries no inline style (the surface rides the tokens)");
+assert(textOf("ref-typography-prose") === "all systems operational", "panel content (prose) present");
+
+// --- 5. the badge family mounts + the textual-status structure -----------
+// A badge's meaning is TEXTUAL: role=status + aria-label carries the
+// status word + the label; no color-only communication.
+const badgeMarkup = pagina.html_view(badge_composition()) ?? "";
+plantRegion("#root", badgeMarkup);
+const bm = mount_badge("#root") as Mounted;
+assert(bm !== null, "badge mount returns a plan");
+assert(bm.identities.length === 3, "badge identities: wrapper + two badges");
+assert(bm.bindings.every((l) => l.status === "bind"), "hydration: every badge identity binds");
+const badgeNew = byIdentity("ref-badge-new");
+assert(badgeNew !== undefined && element_attr_get(badgeNew, "role") === "status", "badge carries role=status");
+assert(element_attr_get(badgeNew!, "aria-label") === "New: 3 messages", "badge accessible name carries the status word + the label (meaning never color alone)");
+assert(element_text(badgeNew!) === "3 messages", "badge visible label present");
+const badgeOk = byIdentity("ref-badge-ok");
+assert(badgeOk !== undefined && element_attr_get(badgeOk!, "aria-label") === "Ok: all checks passed", "second badge accessible name");
+
+// --- 6. the metric family mounts + the definition-list structure ---------
+// The benchmark grammar's dl/dt/dd pattern: label + value (+ optional
+// delta) — the textual form preserved.
+const metricMarkup = pagina.html_view(metric_composition()) ?? "";
+plantRegion("#root", metricMarkup);
+const mm = mount_metric("#root") as Mounted;
+assert(mm !== null, "metric mount returns a plan");
+assert(mm.identities.length === 4, "metric identities: wrapper + three metrics");
+assert(mm.bindings.every((l) => l.status === "bind"), "hydration: every metric identity binds");
+const metricUptime = byIdentity("ref-metric-uptime");
+assert(metricUptime !== undefined && metricUptime!.tagName === "dl", "metric is a dl (the definition-list pattern)");
+assert(metricUptime!.children.length === 2, "metric uptime: label + value rows only (no delta)");
+assert(metricUptime!.children[0].tagName === "dt" && element_text(metricUptime!.children[0]) === "uptime", "metric dt = the label");
+assert(metricUptime!.children[1].tagName === "dd" && element_text(metricUptime!.children[1]) === "99.9%", "metric dd = the value");
+const metricRequests = byIdentity("ref-metric-requests");
+assert(metricRequests !== undefined && metricRequests!.children.length === 3, "metric requests: label + value + delta rows");
+assert(metricRequests!.children[2].tagName === "dd" && element_text(metricRequests!.children[2]) === "+3.1%", "the optional delta row is a dd");
+assert(element_attr_get(metricUptime!, "style") === null, "metric carries no inline style (the typography rides the tokens)");
+
+// --- 7. the table family mounts + the semantic/a11y structure -----------
+// The native <table>/<caption>/<thead>/<th scope='col'>/<tbody>/<tr>/<td>
+// markup IS the a11y structure (screen readers expose the grid natively —
+// no ARIA duplication); the header association rides th[scope]; the
+// caption provides the accessible name.
+const tableMarkup = pagina.html_view(table_composition()) ?? "";
+plantRegion("#root", tableMarkup);
+const tb = mount_table("#root") as Mounted;
+assert(tb !== null, "table mount returns a plan");
+assert(tb.identities.length === 10, "table identities: wrapper + table + 2 header cells + 6 body cells");
+assert(tb.bindings.every((l) => l.status === "bind"), "hydration: every table identity binds");
+const tableNode = byIdentity("ref-table-services");
+assert(tableNode !== undefined && tableNode!.tagName === "table", "table root is a native table");
+assert(tableNode!.children.length === 3, "table children: caption + thead + tbody");
+assert(tableNode!.children[0].tagName === "caption" && element_text(tableNode!.children[0]) === "Services", "caption is the first child (the accessible name)");
+const tableHead = tableNode!.children[1];
+assert(tableHead.tagName === "thead", "thead follows the caption");
+const tableHeaderRow = tableHead.children[0];
+assert(tableHeaderRow.tagName === "tr" && tableHeaderRow.children.length === 2, "thead carries a header row of two cells");
+assert(tableHeaderRow.children[0].tagName === "th" && element_attr_get(tableHeaderRow.children[0], "scope") === "col", "header cell is a th with scope='col' (the column association)");
+assert(element_text(tableHeaderRow.children[0]) === "Service", "first header cell text");
+assert(tableHeaderRow.children[1].tagName === "th" && element_attr_get(tableHeaderRow.children[1], "scope") === "col", "second header cell scope");
+const tableBody = tableNode!.children[2];
+assert(tableBody.tagName === "tbody", "tbody follows thead");
+assert(tableBody.children.length === 3, "three body rows");
+assert(tableBody.children[0].tagName === "tr" && tableBody.children[0].children.length === 2, "body row of two td cells");
+assert(tableBody.children[0].children[0].tagName === "td" && element_text(tableBody.children[0].children[0]) === "gateway", "body cell is a td with the cell text");
+assert(element_attr_get(tableNode!, "style") === null, "table carries no inline style (the borders ride the tokens)");
+
+// --- 8. the declared table interaction case (the consumer plan, D1) ------
+// The table itself is STATELESS — it declares no behavior (D1 recorded in
+// the reference.fab module header: a declared keyboard/sort interaction
+// stays in the consumer plan). This case executes the CONSUMER's scripted
+// row-navigation plan against the mounted table: ArrowDown/ArrowUp move
+// focus to the next/previous row in the same column (keyed to the
+// ref-table-* cell identities); an unmapped key is a silent no-op; the
+// plan restores focus by identity (deterministic focus restoration,
+// campaign §8). Synchronous-only, fail-closed.
+const cellId = (r: number, c: number): string => `ref-table-services-cell-${r}-${c}`;
+const tableRows = 3;
+const navPlan = (focusedId: string, key: string): string => {
+  const m = /^ref-table-services-cell-(\d+)-(\d+)$/.exec(focusedId);
+  if (!m) return focusedId;
+  const r = parseInt(m[1], 10);
+  const c = parseInt(m[2], 10);
+  if (key === "ArrowDown" && r + 1 < tableRows) return cellId(r + 1, c);
+  if (key === "ArrowUp" && r - 1 >= 0) return cellId(r - 1, c);
+  return focusedId; // off-grid / unmapped keys keep focus (the documented no-op)
+};
+const runPath = (startId: string, keys: string[]): string[] => {
+  const visited: string[] = [startId];
+  let cur = startId;
+  for (const k of keys) { cur = navPlan(cur, k); visited.push(cur); }
+  return visited;
+};
+const headerCell = byIdentity("ref-table-services-header-0");
+assert(headerCell !== undefined && headerCell!.tagName === "th", "the header cell is a th (the navigation structure)");
+const path = runPath(cellId(0, 0), ["ArrowDown", "ArrowDown", "ArrowDown", "ArrowUp", "End"]);
+assert(path[0] === "ref-table-services-cell-0-0" && path[1] === "ref-table-services-cell-1-0" && path[2] === "ref-table-services-cell-2-0", "ArrowDown moves focus to the next row in the same column");
+assert(path[3] === "ref-table-services-cell-2-0", "ArrowDown at the last row keeps focus (the documented boundary)");
+assert(path[4] === "ref-table-services-cell-1-0", "ArrowUp moves focus to the previous row");
+assert(path[5] === "ref-table-services-cell-1-0", "an unmapped key is a silent no-op (focus unchanged)");
+for (const id of path) { assert(byIdentity(id) !== undefined, `navigation target present: ${id}`); }
+// The plan restores focus by identity (the pre-navigation focused cell) —
+// deterministic focus restoration, campaign §8.
+doc_focus_node(doc, byIdentity(path[path.length - 1])!);
+assert(doc.active_element === byIdentity("ref-table-services-cell-1-0"), "focus restoration targets the declared identity");
+
+// --- 9. the segmented-control family mounts + the interaction case -------
+// The Stage 3 control re-homed in the catalog (pagina:reference, Stage 5
+// U5). The a11y structure: role=radiogroup + the accessible name on the
+// group; role=radio + aria-selected + the roving tabindex (ONE tab stop
+// as a whole, §1.3) on the segments; the control-owned declared live
+// region (role=status + aria-live=polite, §1.5). The behavior plan is
+// APP-TYPED (D1): the canary's plan (Message/EventBinding/update_control/
+// key_message/announcement/control_bindings/segment_order — emitted in
+// this assembly) re-targets the ref-seg-* identities. Scripted sequence
+// (the Stage 3 §5 shape): pointer select → announce once; pointer no-op →
+// silent; arrows/Home/End → focus only (silent); Space/Enter → select +
+// announce; focus restoration across a replace (the effects read through
+// pagina.effect_identity). Synchronous-only, fail-closed.
+const segMarkup = pagina.html_view(segmented_composition()) ?? "";
+plantRegion("#root", segMarkup);
+const sm = mount_segmented("#root") as Mounted;
+assert(sm !== null, "segmented mount returns a plan");
+assert(sm.identities.length === 6, "segmented identities: wrapper + group + 3 segments + live region");
+assert(sm.bindings.every((l) => l.status === "bind"), "hydration: every segmented identity binds");
+const segGroup = byIdentity("ref-seg-control");
+assert(segGroup !== undefined && element_attr_get(segGroup, "role") === "radiogroup", "the group is a radiogroup");
+assert(element_attr_get(segGroup!, "aria-label") === "segmented control", "the group accessible name");
+const segOne = byIdentity("ref-seg-control-1");
+assert(segOne !== undefined && element_attr_get(segOne!, "role") === "radio", "a segment is a radio");
+assert(element_attr_get(segOne!, "aria-selected") === "true", "the selected segment carries aria-selected=true");
+assert(element_attr_get(segOne!, "tabindex") === "0", "the roving tabindex: the selected segment is the tab stop");
+assert(element_attr_get(byIdentity("ref-seg-control-2")!, "tabindex") === "-1", "unselected segments are out of the tab sequence");
+const segLive = byIdentity("ref-seg-live");
+assert(segLive !== undefined && element_attr_get(segLive!, "role") === "status" && element_attr_get(segLive!, "aria-live") === "polite", "the control-owned declared live region");
+
+// The app-typed plan (D1) + the scripted interaction sequence.
+// The U9 driver rides the emitted function surface directly (the authored
+// web_dom_* functions take FakeElement) — no node-type widening needed.
+let segModel = "ref-seg-control-1";
+let segFocused = "ref-seg-control-1";
+let segAnnouncements = 0;
+const segProps = control_props();
+let segSubs: FakeSubscription[] = [];
+const segClearSubs = (): void => {
+  for (const s of segSubs) {
+    web_dom_unsubscribe(doc, s);
+  }
+  segSubs = [];
+};
+const segMoveFocus = (identity: string): void => {
+  segFocused = identity;
+  for (const id of segment_order()) {
+    const node = byIdentity(id);
+    if (node !== undefined) {
+      web_dom_attr_set(node, "tabindex", id === identity ? "0" : "-1");
+    }
+  }
+  const target = byIdentity(identity);
+  assert(target !== undefined, `focus target present: ${identity}`);
+  doc_focus_node(doc, target!);
+};
+const segReplace = (): void => {
+  const r = browser.replace(sm, reference.segmented_control(selected_props(segProps, segModel)));
+  assert(r !== null, "replace returns the update result");
+  const segUpdate: Update = r!;
+  const nextMarkup = pagina.html_view(segUpdate.view) ?? "";
+  plantRegion("#root", nextMarkup);
+  // Execute the declarative effects after replacement (focus by identity).
+  for (const e of segUpdate.effects) {
+    const key = pagina.effect_identity(e);
+    const target = byIdentity(key);
+    if (target !== undefined) {
+      doc_focus_node(doc, target);
+    }
+  }
+  segAnnouncements += 1;
+  const liveNow = byIdentity("ref-seg-live");
+  assert(liveNow !== undefined, "live region present after replacement");
+  web_dom_text_set(liveNow!, announcement(segProps, segModel));
+  // Re-attach the subscriptions to the fresh nodes (the app re-attaches).
+  segClearSubs();
+  segBind();
+};
+const segApply = (msg: Message): void => {
+  const next = update_control(segModel, msg);
+  if (next === segModel) {
+    return; // silent no-op (the already-selected click) — §1.5
+  }
+  segModel = next;
+  segReplace();
+};
+const segBind = (): void => {
+  for (const v of control_bindings()) {
+    const node = byIdentity(v.identity);
+    assert(node !== undefined, `binding target present: ${v.identity}`);
+    const handler = (): void => {
+      segApply(v.message(pagina.event_name(v.identity)));
+    };
+    segSubs.push(web_dom_on(doc, node!, v.event_name, handler));
+  }
+  for (const id of segment_order()) {
+    const node = byIdentity(id);
+    assert(node !== undefined, `keyboard target present: ${id}`);
+    segSubs.push(web_dom_on_keyboard(doc, node!, "keydown", (state) => {
+      const msg = key_message(segFocused, state.key as string);
+      if (msg.tag === "Selected") {
+        segApply(msg);
+      } else {
+        segMoveFocus(msg.identity);
+      }
+    }));
+  }
+};
+segBind();
+
+// 9a. pointer select on the unselected seg-2: select + announce once.
+element_dispatch(byIdentity("ref-seg-control-2")!, fake_event("click"));
+assert(segModel === "ref-seg-control-2", "pointer click selects seg-2");
+assert(element_attr_get(byIdentity("ref-seg-control-2")!, "aria-selected") === "true", "seg-2 aria-selected flips true");
+assert(element_attr_get(byIdentity("ref-seg-control-1")!, "aria-selected") === "false", "seg-1 aria-selected flips false");
+assert(segAnnouncements === 1, "announcement fires once");
+assert(textOf("ref-seg-live") === "Two selected", "live region reads Two selected");
+// 9b. click on the already-selected seg-2: silent no-op (§1.5).
+element_dispatch(byIdentity("ref-seg-control-2")!, fake_event("click"));
+assert(segModel === "ref-seg-control-2", "no-op click keeps the model");
+assert(segAnnouncements === 1, "no announcement on the no-op (silent)");
+assert(textOf("ref-seg-live") === "Two selected", "live region unchanged");
+// 9c. arrows: focus only, selection unchanged, silent.
+segMoveFocus("ref-seg-control-2");
+element_dispatch(byIdentity("ref-seg-control-2")!, fake_event_key("keydown", "ArrowRight"));
+assert(doc.active_element?.data_pagina === "ref-seg-control-3", "ArrowRight moves focus to seg-3");
+assert(segModel === "ref-seg-control-2", "selection unchanged after ArrowRight");
+assert(segAnnouncements === 1, "arrow move is silent");
+segMoveFocus("ref-seg-control-1");
+element_dispatch(byIdentity("ref-seg-control-1")!, fake_event_key("keydown", "ArrowLeft"));
+assert(doc.active_element?.data_pagina === "ref-seg-control-3", "ArrowLeft from seg-1 wraps to the last segment");
+assert(segModel === "ref-seg-control-2", "selection unchanged after the wrap");
+// 9d. Home/End: focus only.
+segMoveFocus("ref-seg-control-3");
+element_dispatch(byIdentity("ref-seg-control-3")!, fake_event_key("keydown", "Home"));
+assert(doc.active_element?.data_pagina === "ref-seg-control-1", "Home moves focus to the first segment");
+assert(segModel === "ref-seg-control-2", "selection unchanged after Home");
+element_dispatch(byIdentity("ref-seg-control-1")!, fake_event_key("keydown", "End"));
+assert(doc.active_element?.data_pagina === "ref-seg-control-3", "End moves focus to the last segment");
+assert(segModel === "ref-seg-control-2", "selection unchanged after End");
+assert(segAnnouncements === 1, "Home/End are silent");
+// 9e. Space on the focused seg-1: select + announce.
+segMoveFocus("ref-seg-control-1");
+element_dispatch(byIdentity("ref-seg-control-1")!, fake_event_key("keydown", "Space"));
+assert(segModel === "ref-seg-control-1", "Space selects the focused seg-1");
+assert(segAnnouncements === 2, "second announcement");
+assert(textOf("ref-seg-live") === "One selected", "live region reads One selected");
+// 9f. Enter on the focused seg-3: select + announce.
+segMoveFocus("ref-seg-control-3");
+element_dispatch(byIdentity("ref-seg-control-3")!, fake_event_key("keydown", "Enter"));
+assert(segModel === "ref-seg-control-3", "Enter selects the focused seg-3");
+assert(segAnnouncements === 3, "third announcement");
+assert(textOf("ref-seg-live") === "Three selected", "live region reads Three selected");
+// 9g. replace across the region: focus restoration by identity.
+const segFocus = browser.focus_held(sm, "ref-seg-control-2");
+const segRestore = browser.replace(segFocus, reference.segmented_control(selected_props(segProps, "ref-seg-control-2")));
+assert(segRestore !== null, "focus-restoration replace returns the update result");
+const segUpdateFocus: Update = segRestore!;
+const segFocusKeys = segUpdateFocus.effects.map((e) => pagina.effect_identity(e));
+assert(segFocusKeys.length === 2 && segFocusKeys[0] === "ref-seg-control-2" && segFocusKeys[1] === "#root", "effects are restore(seg-2) + anchor(#root)");
+plantRegion("#root", pagina.html_view(segUpdateFocus.view) ?? "");
+for (const e of segUpdateFocus.effects) {
+  const key = pagina.effect_identity(e);
+  const target = byIdentity(key);
+  if (target !== undefined) {
+    doc_focus_node(doc, target);
+  }
+}
+assert(doc.active_element?.data_pagina === "ref-seg-control-2", "focus restored to the pre-replacement identity");
+
+// --- 10. the button family mounts + the scripted interaction case --------
+// The FIRST catalog behavior component (pagina:reference, Stage 5 U6). The
+// a11y structure: NATIVE <button> semantics (no ARIA role — no
+// duplication), the accessible name (the label text / the aria-label
+// override), the native keyboard contract (Space/Enter activate — the
+// host models the browser-native key → click; the plan binds only the
+// activation event), the visible focus (the bundle's :focus-visible
+// rule), the native disabled attribute (no activation, the state
+// exposed). The behavior plan is APP-TYPED (D1): the canary's plan
+// (ButtonMessage/ButtonBinding/ButtonState/update_button/
+// button_bindings/button_order — emitted in this assembly) binds ONLY
+// the enabled buttons' declared activation event. Scripted sequence:
+// click activates the message; Space/Enter activate (the native
+// semantics); the disabled click no-ops; focus restores across a replace
+// (the effects read through pagina.effect_identity). Synchronous-only,
+// fail-closed.
+const buttonMarkup = pagina.html_view(button_composition()) ?? "";
+plantRegion("#root", buttonMarkup);
+const btm = mount_button("#root") as Mounted;
+assert(btm !== null, "button mount returns a plan");
+assert(btm.identities.length === 4, "button identities: wrapper + save + cancel + delete");
+assert(btm.bindings.every((l) => l.status === "bind"), "hydration: every button identity binds");
+const saveBtn = byIdentity("ref-button-save");
+assert(saveBtn !== undefined && saveBtn!.tagName === "button", "the button is a native button element (native semantics)");
+assert(element_attr_get(saveBtn!, "role") === null, "no ARIA role (native button semantics — no duplication)");
+assert(element_text(saveBtn!) === "Save", "the accessible name is the label text (native)");
+assert(element_attr_get(saveBtn!, "aria-label") === null, "no aria-label when the label IS the name");
+assert(element_attr_get(saveBtn!, "data-ref-variant") === "primary", "the primary variant treatment is declared");
+const cancelBtn = byIdentity("ref-button-cancel");
+assert(cancelBtn !== undefined && element_attr_get(cancelBtn!, "data-ref-variant") === "secondary", "the secondary variant treatment is declared");
+const deleteBtn = byIdentity("ref-button-delete");
+assert(deleteBtn !== undefined && element_attr_get(deleteBtn!, "disabled") !== null, "the disabled button carries the native disabled attribute (no activation, state exposed)");
+assert(element_attr_get(deleteBtn!, "aria-label") === "Delete permanently", "the aria-label override supplies the accessible name");
+assert(element_text(deleteBtn!) === "Delete", "the disabled button label is present");
+
+// The app-typed plan (D1) + the scripted interaction sequence.
+let btnModel = button_state(0, "");
+let btnSubs: FakeSubscription[] = [];
+const btnClearSubs = (): void => {
+  for (const s of btnSubs) {
+    web_dom_unsubscribe(doc, s);
+  }
+  btnSubs = [];
+};
+const btnApply = (msg: ButtonMessage): void => {
+  btnModel = update_button(btnModel, msg);
+};
+const btnBind = (): void => {
+  for (const v of button_bindings()) {
+    const node = byIdentity(v.identity);
+    assert(node !== undefined, `binding target present: ${v.identity}`);
+    const handler = (): void => {
+      btnApply(v.message(pagina.event_name(v.identity)));
+    };
+    btnSubs.push(web_dom_on(doc, node!, v.event_name, handler));
+  }
+  // The NATIVE keyboard contract: Space/Enter on a focused native button
+  // fire a click (the host models the browser-native behavior — the plan
+  // binds only the activation event). The disabled button is not in the
+  // tab sequence and carries no keyboard target.
+  for (const id of button_order()) {
+    const node = byIdentity(id);
+    assert(node !== undefined, `keyboard target present: ${id}`);
+    btnSubs.push(web_dom_on_keyboard(doc, node!, "keydown", (state) => {
+      const key = state.key as string;
+      if (key === "Space" || key === "Enter") {
+        element_dispatch(node!, fake_event("click"));
+      }
+    }));
+  }
+};
+btnBind();
+
+// 10a. click on the enabled save button: activates the message.
+element_dispatch(byIdentity("ref-button-save")!, fake_event("click"));
+assert(btnModel.presses === 1 && btnModel.last === "ref-button-save", "click activates the save button (the Pressed message fires)");
+// 10b. Space on the focused save button: the native keyboard → click
+// activation.
+doc_focus_node(doc, byIdentity("ref-button-save")!);
+element_dispatch(byIdentity("ref-button-save")!, fake_event_key("keydown", "Space"));
+assert(btnModel.presses === 2 && btnModel.last === "ref-button-save", "Space activates the focused button (native semantics)");
+// 10c. Enter activates too (native semantics).
+element_dispatch(byIdentity("ref-button-save")!, fake_event_key("keydown", "Enter"));
+assert(btnModel.presses === 3 && btnModel.last === "ref-button-save", "Enter activates the focused button (native semantics)");
+// 10d. the disabled button: click no-ops (no subscription — the plan
+// binds only enabled buttons; the native disabled semantics).
+element_dispatch(byIdentity("ref-button-delete")!, fake_event("click"));
+assert(btnModel.presses === 3 && btnModel.last === "ref-button-save", "disabled click no-ops (the model is unchanged)");
+// 10e. replace across the region: focus restoration by identity.
+const btnFocus = browser.focus_held(btm, "ref-button-cancel");
+const btnRestore = browser.replace(btnFocus, button_composition());
+assert(btnRestore !== null, "focus-restoration replace returns the update result");
+const btnUpdateFocus: Update = btnRestore!;
+const btnFocusKeys = btnUpdateFocus.effects.map((e) => pagina.effect_identity(e));
+assert(btnFocusKeys.length === 2 && btnFocusKeys[0] === "ref-button-cancel" && btnFocusKeys[1] === "#root", "effects are restore(ref-button-cancel) + anchor(#root)");
+plantRegion("#root", pagina.html_view(btnUpdateFocus.view) ?? "");
+for (const e of btnUpdateFocus.effects) {
+  const key = pagina.effect_identity(e);
+  const target = byIdentity(key);
+  if (target !== undefined) {
+    doc_focus_node(doc, target);
+  }
+}
+assert(doc.active_element?.data_pagina === "ref-button-cancel", "focus restored to the pre-replacement identity");
+
+// --- 11. the field family mounts + the static a11y structure -------------
+// The Stage 4 formslib field contract RE-HOMED (pagina:reference, Stage 5
+// U7 — the forms split half 1, STATIC). The a11y structure: NATIVE
+// <input type='text'> semantics (no ARIA role — no duplication), the
+// accessible name (aria-label = the label prop), the aria-invalid
+// true/false surface (DERIVED from the error prop), the aria-describedby
+// → the error identity (form-error-<name>) when invalid, the
+// error/live-region association structure (the form-control-<name>
+// group + the role=alert error node + the declared form-live live
+// region), and the native disabled attribute (no entry, the state
+// exposed). STATIC half only — validation transitions + live-region
+// announcements + keyboard are U8 (the behavior split, recorded).
+const fieldMarkup = pagina.html_view(field_composition()) ?? "";
+plantRegion("#root", fieldMarkup);
+const fm = mount_field("#root") as Mounted;
+assert(fm !== null, "field mount returns a plan");
+assert(fm.identities.length === 11, "field identities: wrapper + 3 groups + 3 fields + 3 error nodes + live region");
+assert(fm.bindings.every((l) => l.status === "bind"), "hydration: every field identity binds");
+const fieldName = byIdentity("form-field-name");
+assert(fieldName !== undefined && fieldName.tagName === "input", "the field is a native input");
+assert(element_attr_get(fieldName!, "type") === "text", "the input is a text input");
+assert(element_attr_get(fieldName!, "role") === null, "no ARIA role (native input semantics — no duplication)");
+assert(element_attr_get(fieldName!, "aria-label") === "Name", "the accessible name (aria-label = the label prop)");
+assert(element_attr_get(fieldName!, "aria-invalid") === "false", "valid field: aria-invalid=false");
+assert(element_attr_get(fieldName!, "aria-describedby") === null, "valid field: no describedby");
+assert(element_attr_get(fieldName!, "value") === "Ada", "the value attribute carries the value");
+const fieldEmail = byIdentity("form-field-email");
+assert(fieldEmail !== undefined && element_attr_get(fieldEmail, "aria-invalid") === "true", "invalid field: aria-invalid=true");
+assert(element_attr_get(fieldEmail!, "aria-describedby") === "form-error-email", "invalid field: describedby → the error identity");
+const errorEmail = byIdentity("form-error-email");
+assert(errorEmail !== undefined && element_attr_get(errorEmail, "role") === "alert", "the error node is role=alert");
+assert(element_text(errorEmail!) === "Required", "the error text is present");
+const fieldPhone = byIdentity("form-field-phone");
+assert(fieldPhone !== undefined && element_attr_get(fieldPhone, "disabled") !== null, "the disabled field carries the native disabled attribute");
+const groupName = byIdentity("form-control-name");
+assert(groupName !== undefined && groupName.children.length === 2, "the group carries the field + its error node (the association surface)");
+assert(groupName!.children[0].data_pagina === "form-field-name" && groupName!.children[1].data_pagina === "form-error-name", "the group child order: field then error");
+const fieldLive = byIdentity("form-live");
+assert(fieldLive !== undefined && element_attr_get(fieldLive, "role") === "status" && element_attr_get(fieldLive, "aria-live") === "polite", "the declared live region (role=status + aria-live=polite)");
+assert(element_attr_get(fieldName!, "style") === null, "the field carries no inline style (the surface rides the tokens)");
+
+// --- 12. the field behavior case (U8 — validation + live region + -------
+// focus restoration + dispose). The forms split half 2: the CATALOG owns
+// the PURE behavior surface (field_input_event / field_error_for_value /
+// field_announcement — asserted in the runner); the APP plan owns the
+// message type + bindings + update loop (FieldMessage/FieldBinding/
+// FieldPlanState/update_field_plan/field_plan_announcement/
+// field_plan_composition — emitted in this assembly). Scripted sequence
+// (the Stage 4 sequence shape, re-run against the catalog field): input
+// DISPATCH → message → update → replace; aria-invalid flips true (error
+// written + describedby wired) then false (cleared); the live region
+// announces ONCE per transition, SILENT on the no-op (the §1.5 rule);
+// focus restores across the replace (focus_held — the effects read
+// through pagina.effect_identity, fix:sem001); dispose unsubscribes (a
+// post-dispose dispatch no-ops). The input event's VALUE payload is
+// host-read (webDomValue) and folded into the app's field_text message
+// constructor (the Branch B closure shape carries no event payload —
+// recorded boundary). Synchronous-only, fail-closed.
+const fMarkup = pagina.html_view(field_plan_composition(field_plan_state("name", "Name", "", ""))) ?? "";
+plantRegion("#root", fMarkup);
+const fmp = mount_field_plan("#root") as Mounted;
+assert(fmp !== null, "field-plan mount returns a plan");
+assert(fmp.identities.length === 11, "field-plan identities: wrapper + 3 groups + 3 fields + 3 error nodes + live region");
+assert(fmp.bindings.every((l) => l.status === "bind"), "hydration: every field-plan identity binds");
+// The initial plan render: the name field is empty + error-free (the
+// "fresh" state — the first input dispatch fires the transition).
+const fName0 = byIdentity("form-field-name");
+assert(fName0 !== undefined && element_attr_get(fName0, "aria-invalid") === "false", "initial: aria-invalid=false");
+assert(element_attr_get(fName0!, "aria-describedby") === null, "initial: no describedby");
+// The app-typed plan (D1) + the scripted sequence.
+let fModel = field_plan_state("name", "Name", "", "");
+let fAnnouncements = 0;
+let fSubs: FakeSubscription[] = [];
+const fClearSubs = (): void => {
+  for (const s of fSubs) {
+    web_dom_unsubscribe(doc, s);
+  }
+  fSubs = [];
+};
+// The host re-render: replace → the region re-renders AND the host
+// re-binds the region's subscriptions by identity (the documented
+// lifecycle — the Stage 3 mount/update loop re-attaches after each
+// replace). The driver models the re-bind: clear the stale-node subs,
+// re-attach to the fresh nodes.
+const fRender = (view: unknown): void => {
+  plantRegion("#root", pagina.html_view(view as any) ?? "");
+  fClearSubs();
+  fBind();
+};
+const fApply = (msg: FieldMessage): void => {
+  const next = update_field_plan(fModel, msg);
+  const announced = field_plan_announcement(fModel, next);
+  fModel = next;
+  const nextVisus = field_plan_composition(fModel);
+  const r = browser.replace(fmp, nextVisus) as Update;
+  fRender(nextVisus);
+  if (announced !== "") {
+    const live = byIdentity("form-live");
+    assert(live !== undefined, "live region present");
+    web_dom_text_set(live!, announced);
+    fAnnouncements += 1;
+  }
+};
+const fBind = (): void => {
+  for (const v of field_plan_bindings()) {
+    const node = byIdentity(v.identity);
+    assert(node !== undefined, `field binding target present: ${v.identity}`);
+    const handler = (): void => {
+      fApply(field_text(node!.data_pagina, web_dom_value(node!)));
+    };
+    fSubs.push(web_dom_on(doc, node!, v.event_name, handler));
+  }
+};
+fBind();
+
+// 12a. input dispatch (empty value): → invalid transition.
+let fNode = byIdentity("form-field-name")!;
+fNode.value = "";
+element_dispatch(fNode, fake_event("input"));
+assert(fAnnouncements === 1, "invalid transition announces once");
+let fInv = byIdentity("form-field-name")!;
+assert(element_attr_get(fInv, "aria-invalid") === "true", "aria-invalid flips true");
+assert(element_attr_get(fInv, "aria-describedby") === "form-error-name", "describedby wired to the error identity");
+assert(textOf("form-error-name") === "Required", "error text written");
+assert(textOf("form-live") === "form-field-name invalid: Required", "live region announces the invalid transition");
+// 12b. input dispatch ("Ada"): → valid → cleared.
+fNode = byIdentity("form-field-name")!;
+fNode.value = "Ada";
+element_dispatch(fNode, fake_event("input"));
+assert(fAnnouncements === 2, "valid transition announces once");
+const fVal = byIdentity("form-field-name")!;
+assert(element_attr_get(fVal, "aria-invalid") === "false", "aria-invalid flips false");
+assert(element_attr_get(fVal, "aria-describedby") === null, "describedby removed");
+assert(textOf("form-error-name") === "", "error text cleared");
+assert(textOf("form-live") === "form-field-name valid", "live region announces the valid transition");
+// 12c. input dispatch (same value): → no-op → silent (§1.5).
+fNode = byIdentity("form-field-name")!;
+fNode.value = "Ada";
+element_dispatch(fNode, fake_event("input"));
+assert(fAnnouncements === 2, "no announcement on the no-op (silent)");
+const fNoop = byIdentity("form-field-name")!;
+assert(element_attr_get(fNoop, "aria-invalid") === "false", "the no-op keeps the valid state (aria-invalid false)");
+assert(element_attr_get(fNoop, "aria-describedby") === null, "the no-op keeps describedby removed");
+assert(textOf("form-error-name") === "", "the no-op keeps the error cleared");
+// 12d. replace across the region: focus restoration by identity.
+const fFocus = browser.focus_held(fmp, "form-field-name");
+const fRestore = browser.replace(fFocus, field_plan_composition(fModel));
+assert(fRestore !== null, "focus-restoration replace returns the update result");
+const fUpdateFocus: Update = fRestore!;
+const fFocusKeys = fUpdateFocus.effects.map((e) => pagina.effect_identity(e));
+assert(fFocusKeys.length === 2 && fFocusKeys[0] === "form-field-name" && fFocusKeys[1] === "#root", "effects are restore(form-field-name) + anchor(#root)");
+fRender(fUpdateFocus.view);
+for (const e of fUpdateFocus.effects) {
+  const key = pagina.effect_identity(e);
+  const target = byIdentity(key);
+  if (target !== undefined) {
+    doc_focus_node(doc, target);
+  }
+}
+assert(doc.active_element?.data_pagina === "form-field-name", "focus restored to the pre-replacement identity");
+// 12e. dispose: subscriptions live before, gone after.
+let fNodeAfter = byIdentity("form-field-name")!;
+fNodeAfter.value = "";
+element_dispatch(fNodeAfter, fake_event("input"));
+assert(fAnnouncements === 3, "subscription live before dispose (a dispatch fires)");
+browser.dispose(fmp);
+fClearSubs();
+fNodeAfter = byIdentity("form-field-name")!;
+fNodeAfter.value = "x";
+element_dispatch(fNodeAfter, fake_event("input"));
+assert(fAnnouncements === 3, "post-dispose dispatch no-ops (unsubscribed)");
+
+console.log("reference catalog mount gate green (layout + typography + panel + badge + metric + table + segmented-control + button + field mount + structure/a11y + field behavior + declared interaction; pagina-s5-u2/u3/u4/u5/u6/u7/u8)");
+HOST_DRIVER
+
+cat "$SCRATCH/host-driver.ts" >> "$SCRATCH/main.ts"
+
+echo "check-reference: tsc (strict; the DOM lib hosts the pagina runtime typing)"
+rm -rf "$SCRATCH/dist"
+tsc --strict --target ES2020 --lib ES2020,DOM --module ESNext --moduleResolution bundler --skipLibCheck --outDir "$SCRATCH/dist" "$SCRATCH/main.ts"
+
+echo "check-reference: node — the mount + structure/a11y gate (fail-closed)"
+node "$SCRATCH/dist/main.js"
+
+echo "check-reference: green (real provider seam; layout + typography + panel + badge + metric + table + segmented-control + button + field mount + structure/a11y + field behavior + declared interaction cases; node exit 0)"

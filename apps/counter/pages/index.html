@@ -1,0 +1,12 @@
+<!doctype html>
+<html lang="en">
+  <head><meta charset="utf-8" /><title>pagina counter</title><link rel="icon" href="data:," /><link rel="stylesheet" href="../styles/main.css" /></head>
+  <body>
+    <main id="counter-app"><div class="region"></div></main>
+    <script type="module">
+      import { mountControllers } from "../faber-esm/faber-browser.js";
+      const runtime = mountControllers(globalThis.document);
+      if (runtime.failures?.length) console.error("mount failures", runtime.failures);
+    </script>
+  </body>
+</html>

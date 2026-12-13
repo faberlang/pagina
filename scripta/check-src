@@ -1,0 +1,29 @@
+#!/usr/bin/env bash
+# pagina/scripta/check-src — package-aware `faber check` of the pagina library
+# source (every module under src/). This is the CI gate; exempla/, proof/ and
+# scripta/harness_dom.fab are checked by the older check-* harnesses.
+#
+#   FABER_BIN     faber to use (default: `faber` on PATH)
+#   LIBRARY_HOME  directory holding this checkout as `pagina/`
+#                 (default: the checkout's parent directory)
+set -euo pipefail
+
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+
+if [[ "$(basename "$ROOT")" != "pagina" ]]; then
+  echo "check-src: the checkout directory must be named pagina (got $ROOT)" >&2
+  exit 1
+fi
+
+FABER_BIN="${FABER_BIN:-$(command -v faber || true)}"
+if [[ -z "$FABER_BIN" || ! -x "$FABER_BIN" ]]; then
+  echo "check-src: no faber binary (set FABER_BIN or put faber on PATH)" >&2
+  exit 1
+fi
+
+LIBRARY_HOME="${LIBRARY_HOME:-$(cd "$ROOT/.." && pwd)}"
+
+echo "check-src: $("$FABER_BIN" --version 2>&1 | head -n 1)"
+echo "check-src: library home $LIBRARY_HOME"
+"$FABER_BIN" check --library-home "$LIBRARY_HOME" "$ROOT"
+echo "check-src: green"

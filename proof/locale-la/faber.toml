@@ -1,0 +1,15 @@
+[package]
+name = "pagina-locale-la"
+version = "0.0.0"
+edition = "balbus"
+
+[paths]
+source = "."
+entry = "latin-consumer.fab"
+
+[build]
+kind = "bin"
+target = "ts"
+
+[locale]
+locale = "la"

@@ -1,0 +1,295 @@
++++
+term = "browser"
+kind = "concept"
+category = "library"
+locale = "en"
++++
+
+# pagina/exempla/browser.fab — Stage 3 U2 exempla for the browser mount
+# lifecycle (pagina:browser). Proves, at the PURE level, every U2 done_when
+# (g) case's PLAN half: mount onto an empty scope (markup + identity index
+# + binding plan), hydration onto pre-rendered Pagina markup (matching
+# data-pagina nodes bind — "bind", not recreated), mismatch → diagnose +
+# replace (never a silent bind), duplicate-identity diagnosis, replace's
+# declarative effect-key derivation, and the region-bind subscription
+# descriptors dispose carries.
+#
+# The DOM-level half of the proof rides the harness fake DOM: the
+# assembled runner (scripta/harness_dom.fab emitted to TS + a driver)
+# executes the real mount/replace/dispose functions against the fake DOM
+# and asserts the DOM outcomes (nodes written, identity nodes preserved vs
+# replaced, focus restored/moved, subscriptions disposed, region cleared) —
+# "asserted at the harness level".
+#
+# WHY the split: browser.mount/browser.replace carry imported sibling types
+# (pagina.View/Theme/Update) in their public signatures. The radix
+# file-interface export skip (WARN014 — the G4 family) no longer applies
+# (cds-u6 landed: imported-sibling signatures export; fix:g4 removed). The
+# check-time exempla asserts the G4-safe pure policy (binding_status /
+# hydration_diagnostics / parse_identities / tag_name — string/list
+# signatures stay on the file interface).
+#
+# Stage 4 U6 (seam restoration) + web-surface-import U4 (the pagina:dom
+# flip): browser.mount now consumes the REAL pagina:dom seam (dom.Scope +
+# dom.snapshot — the typed hydration read, no textual DOM parse). The
+# pure policy fns take the TYPED tag index (present_tags — the aligned
+# per-identity tag names from the snapshot) instead of the present markup
+# string. The changed diagnostic fires on a TAG-NAME mismatch (the
+# snapshot's fidelity — identity + tag name; the attribute-level open-tag
+# shape comparison is superseded, recorded in browser-lifecycle.md). The
+# mismatch fixture below is therefore a tag-name mismatch (seg-2 is a span,
+# not a button). The snapshot fixtures construct the en surface names
+# (dom.DomNode { identity = … } — the U4 rename from dom.Nodus {
+# identitas = … }).
+#
+# fix:<id> markers: none applied beyond browser.fab's (fix:codegen001,
+# fix:prim-nullable, fix:g5 — NONE, fix:snapshot-name-collision).
+
+import from "pagina:pagina" public * as pagina
+import from "pagina:browser" public * as browser
+import from "pagina:dom" public * as dom
+
+# A valid theme (the 8-token core baseline — theme_css is fail-closed, so
+# mount requires a theme covering the core).
+fn theme_probe() → pagina.Theme {
+    return pagina.theme("probe", [
+        pagina.token("surface.canvas", "#ffffff"),
+        pagina.token("surface.panel", "#f9fafb"),
+        pagina.token("text.primary", "#111827"),
+        pagina.token("text.muted", "#6b7280"),
+        pagina.token("border.default", "#e5e7eb"),
+        pagina.token("accent.primary", "#2563eb"),
+        pagina.token("state.positive", "#16a34a"),
+        pagina.token("state.caution", "#d97706")
+    ])
+}
+
+# A segmented-control child with the stable identity and visible label carried
+# by the caller. Both control fixtures use the same child shape.
+fn control_segment(string identity, string label) → pagina.View {
+    return pagina.element_full(
+        pagina.new_identity(identity),
+        pagina.html_space(),
+        "button",
+        [ pagina.Attribute { name = "class", value = "seg" } ],
+        [],
+        [ pagina.text_view(label) ]
+    )
+}
+
+# A segmented-control-shaped View over the data-pagina seam: a group div with
+# two segment buttons. The driver mounts this View onto a scope.
+fn control_tree() → pagina.View {
+    return pagina.element_full(
+        pagina.new_identity("pagina-control"),
+        pagina.html_space(),
+        "div",
+        [],
+        [],
+        [
+            control_segment("pagina-seg-1", "One"),
+            control_segment("pagina-seg-2", "Two")
+        ]
+    )
+}
+
+# The extended control (adds a third segment — the direct proof target).
+fn extended_control_tree() → pagina.View {
+    return pagina.element_full(
+        pagina.new_identity("pagina-control"),
+        pagina.html_space(),
+        "div",
+        [],
+        [],
+        [
+            control_segment("pagina-seg-1", "One"),
+            control_segment("pagina-seg-2", "Two"),
+            control_segment("pagina-seg-3", "Three")
+        ]
+    )
+}
+
+# The duplicate-identity View (one pagina-dup span under a group div).
+fn duplicate_tree() → pagina.View {
+    return pagina.element_full(
+        pagina.new_identity("pagina-duplicata"),
+        pagina.html_space(),
+        "div",
+        [],
+        [],
+        [
+            pagina.element_full(
+                pagina.new_identity("pagina-dup"),
+                pagina.html_space(),
+                "span",
+                [],
+                [],
+                [ pagina.text_view("x") ]
+            )
+        ]
+    )
+}
+
+# The exact serialized control markup (the plan's markup + the driver's
+# expected bytes).
+fn tree_markup() → string {
+    return pagina.html_view(control_tree()) coalesce ""
+}
+
+# The exact serialized extended-control markup.
+fn extended_tree_markup() → string {
+    return pagina.html_view(extended_control_tree()) coalesce ""
+}
+
+# Pre-rendered markup for the hydration scenario: the SAME bytes the View
+# serializes to — matching data-pagina nodes must bind, not recreate.
+fn hydration_present() → string {
+    return tree_markup()
+}
+
+# Pre-rendered markup for the mismatch scenario: the seg-2 node is OUT OF
+# SHAPE by TAG NAME (a span instead of a button) — diagnosed + replaced
+# from the View. (The snapshot's fidelity is identity + tag name, so the
+# changed diagnostic fires on a tag-name mismatch — the U6 reconciliation.)
+fn mismatch_present() → string {
+    return «<div data-pagina="pagina-control"><button class="seg" data-pagina="pagina-seg-1">One</button><span class="altera" data-pagina="pagina-seg-2">Two</span></div>»
+}
+
+# Pre-rendered markup for the duplicate-identity scenario: TWO nodes carry
+# the same data-pagina value — diagnosed, never a silent bind.
+fn duplicate_present() → string {
+    return «<div data-pagina="pagina-duplicata"><span data-pagina="pagina-dup">a</span><span data-pagina="pagina-dup">b</span></div>»
+}
+
+# Pre-rendered markup for the foreign scenario: a pre-existing identity
+# absent from the View — the region is replaced from the View.
+fn foreign_present() → string {
+    return «<div data-pagina="pagina-control"><span data-pagina="pagina-pristina">old</span></div>»
+}
+
+# The identity index of the control View (document order).
+fn tree_identities() → list<string> {
+    return browser.parse_identities(tree_markup())
+}
+
+# The identity index of the duplicate pre-rendered markup.
+fn present_duplicate_identities() → list<string> {
+    return browser.parse_identities(duplicate_present())
+}
+
+# The TYPED tag-index fixtures (the aligned per-identity tag names the
+# policy fns take — what dom.snapshot would return per data-pagina node).
+fn hydration_tags() → list<string> {
+    return ["div", "button", "button"]
+}
+
+fn mismatch_tags() → list<string> {
+    return ["div", "button", "span"]
+}
+
+fn foreign_tags() → list<string> {
+    return ["div", "span"]
+}
+
+fn duplicate_tags() → list<string> {
+    return ["div", "span", "span"]
+}
+
+main {
+    # --- the serialized control markup (plan bytes) ----------------------
+    assert tree_markup() ≡ «<div data-pagina="pagina-control"><button class="seg" data-pagina="pagina-seg-1">One</button><button class="seg" data-pagina="pagina-seg-2">Two</button></div>»
+    assert extended_tree_markup() ≡ «<div data-pagina="pagina-control"><button class="seg" data-pagina="pagina-seg-1">One</button><button class="seg" data-pagina="pagina-seg-2">Two</button><button class="seg" data-pagina="pagina-seg-3">Three</button></div>»
+
+    # --- identity extraction (the data-pagina seam, document order) --------
+    let list<string> identities ← tree_identities()
+    assert identities.length() ≡ 3
+    assert identities[0] ≡ "pagina-control"
+    assert identities[1] ≡ "pagina-seg-1"
+    assert identities[2] ≡ "pagina-seg-2"
+
+    # --- mount onto an empty scope: every identity creates ----------------
+    let list<string> vacua_ids ← empty
+    let list<string> vacua_tags ← empty
+    assert browser.binding_status("pagina-control", identities, vacua_ids, tree_markup(), vacua_tags) ≡ "create"
+    assert browser.binding_status("pagina-seg-1", identities, vacua_ids, tree_markup(), vacua_tags) ≡ "create"
+    assert browser.binding_status("pagina-seg-2", identities, vacua_ids, tree_markup(), vacua_tags) ≡ "create"
+    assert browser.hydration_diagnostics(tree_markup(), identities, vacua_ids, vacua_tags).length() ≡ 0
+
+    # --- hydration: matching nodes bind (never recreate) ------------------
+    let list<string> present_ids ← browser.parse_identities(hydration_present())
+    assert browser.binding_status("pagina-control", identities, present_ids, tree_markup(), hydration_tags()) ≡ "bind"
+    assert browser.binding_status("pagina-seg-1", identities, present_ids, tree_markup(), hydration_tags()) ≡ "bind"
+    assert browser.binding_status("pagina-seg-2", identities, present_ids, tree_markup(), hydration_tags()) ≡ "bind"
+    assert browser.hydration_diagnostics(tree_markup(), identities, present_ids, hydration_tags()).length() ≡ 0
+
+    # --- the tag-name comparison (the U6 quote-normalization resolution) --
+    # Both sides normalize to tag names: the view side extracts the tag name
+    # from the serializer's open tag; the present side uses the typed tag
+    # name. Tag names carry no quotes — the DOM's double-quote serialization
+    # never enters the comparison.
+    assert browser.tag_name(«<button class="seg" data-pagina="pagina-seg-1">») ≡ "button"
+    assert browser.tag_name(«<div data-pagina="pagina-control">») ≡ "div"
+    assert browser.tag_name("") ≡ ""
+
+    # --- the typed tag-index adapters (the snapshot surface) --------------
+    # dom.DomNode construction (cds-u6: imported classes construct — the
+    # U4 en rename) + the G4-safe adapter: the parallel string lists the
+    # policy fns consume.
+    let dom.DomNode control_node ← dom.DomNode { identity = "pagina-control", tag = "div" }
+    let dom.DomNode seg1_node ← dom.DomNode { identity = "pagina-seg-1", tag = "button" }
+    let dom.DomNode seg2_node ← dom.DomNode { identity = "pagina-seg-2", tag = "button" }
+    let list<dom.DomNode> ∪ none hydration_nodes ← [control_node, seg1_node, seg2_node]
+    let list<string> ids_from_nodes ← browser.identities_from_nodes(hydration_nodes)
+    let list<string> tags_from_nodes ← browser.tags_from_nodes(hydration_nodes)
+    assert ids_from_nodes.length() ≡ 3
+    assert ids_from_nodes[2] ≡ "pagina-seg-2"
+    assert tags_from_nodes.length() ≡ 3
+    assert tags_from_nodes[0] ≡ "div"
+    assert tags_from_nodes[1] ≡ "button"
+    assert browser.identities_from_nodes(null).length() ≡ 0
+    assert browser.tags_from_nodes(null).length() ≡ 0
+
+    # --- mismatch → diagnose + replace (never a silent bind) --------------
+    let list<string> mismatch_ids ← browser.parse_identities(mismatch_present())
+    let list<string> mismatch_diagnostics ← browser.hydration_diagnostics(tree_markup(), identities, mismatch_ids, mismatch_tags())
+    assert mismatch_diagnostics.length() ≡ 1
+    assert mismatch_diagnostics[0] ≡ "changed:pagina-seg-2"
+    assert browser.binding_status("pagina-control", identities, mismatch_ids, tree_markup(), mismatch_tags()) ≡ "bind"
+    assert browser.binding_status("pagina-seg-1", identities, mismatch_ids, tree_markup(), mismatch_tags()) ≡ "bind"
+    assert browser.binding_status("pagina-seg-2", identities, mismatch_ids, tree_markup(), mismatch_tags()) ≡ "create"
+
+    # --- foreign diagnosis (a pre-existing identity absent from the View)
+    let list<string> foreign_ids ← browser.parse_identities(foreign_present())
+    let list<string> foreign_diagnostics ← browser.hydration_diagnostics(tree_markup(), identities, foreign_ids, foreign_tags())
+    assert foreign_diagnostics.contains("foreign:pagina-pristina")
+    assert browser.binding_status("pagina-control", identities, foreign_ids, tree_markup(), foreign_tags()) ≡ "bind"
+
+    # --- duplicate-identity diagnosis (never a silent bind) ---------------
+    let list<string> view_ids ← browser.parse_identities(tree_markup())
+    let list<string> present_duplicate_ids ← present_duplicate_identities()
+    let list<string> duplicate_diagnostics ← browser.hydration_diagnostics(tree_markup(), view_ids, present_duplicate_ids, duplicate_tags())
+    assert present_duplicate_ids.length() ≡ 3
+    assert duplicate_diagnostics.contains("duplicate:pagina-dup")
+    assert browser.binding_status("pagina-dup", view_ids, present_duplicate_ids, tree_markup(), duplicate_tags()) ≡ "create"
+
+    # --- replace: the declarative effect keys (behavior-design §3.2) ------
+    # Focus restoration by the pre-replacement focused node's identity →
+    # Restore; declared focus movement → Direct; scroll-anchor intent for
+    # the region → Anchor. The full derivation rides replace (driver-side);
+    # here the carrier construction + key accessor are proven.
+    let pagina.Effect restore ← pagina.restore("pagina-seg-2")
+    assert pagina.effect_identity(restore) ≡ "pagina-seg-2"
+    let pagina.Effect direct ← pagina.direct("pagina-seg-3")
+    assert pagina.effect_identity(direct) ≡ "pagina-seg-3"
+    let pagina.Effect anchor ← pagina.anchor("#root")
+    assert pagina.effect_identity(anchor) ≡ "#root"
+
+    # --- the region-bind subscription descriptors (dispose surface) -------
+    # mount attaches one descriptor per View identity, event "pagina:binding"
+    # (the U2 dispose proof; the app's event bindings are app-typed in U3).
+    assert browser.event_subscription("pagina-seg-1", "pagina:binding").identity ≡ "pagina-seg-1"
+    assert browser.event_subscription("pagina-seg-1", "pagina:binding").event_name ≡ "pagina:binding"
+
+    # --- fail-closed: an invalid View serializes to null ------------------
+    assert pagina.html_view(pagina.element_view(pagina.html_space(), "circle", [])) ≡ null
+}

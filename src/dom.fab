@@ -1,0 +1,438 @@
+# pagina/src/dom.fab — pagina:dom — the pagina-owned scoped browser DOM contracts
+# and runtime binding surface (English-first).
+#
+# SOURCE: faber-web/src/dom.fab (la) converted to the English-first surface
+# (web-surface-import U1, web-import-u1-pagina-dom-source; DELIVERY.md §U1 +
+# §5.2 naming resolutions). The old la `web:dom` provider dependency has
+# left `pagina/src` after the browser flip (U4); the runtime symbols (`webDom*`)
+# are KEPT (the documented host-binding contract — §5.2). This module is
+# import-free except pagina:pagina (for Action; see the import below).
+#
+# THE CONVERSION RECORD (byte-honest, DELIVERY done_when (d)): every public
+# symbol of faber-web/src/dom.fab has exactly one en counterpart here — 14
+# classes, 9 handler `type` aliases, 29 fns — with the recorded renames:
+#   Nodus → DomNode       (the snapshot node; DELIVERY §5.2)
+#   identitas → identity  (the identity field; matches the Stage 5 U0
+#                          kernel rename)
+#   value → input_value   (FORCED rename: the en-locale type keyword `value`
+#                          (canonical `valor`) makes `fn value` a
+#                          SEM005.duplicate_definition — probe P2/P3; the
+#                          route is pagina:dom.input_value → webDomValue)
+# Keyword surface (en): genus→class, textus→string, bivalens→bool,
+# numerus→int, sponte→optional, typus→type, functio→fn, redde→return,
+# nota→print (the en surface of the stub marker — the `print` bodies emit
+# console.log in TS, never executed; the runtime does the work, C8),
+# vacuum→void, verum/falsum→true/false, @ futura→@ future (the ⇥ glyph
+# is never localizes). The Latin-named stdlib call `vacua` is kept (the
+# documented exception list).
+#
+# fix:<id> markers:
+#   fix:sem005-renamed — value → input_value (the forced rename; recorded,
+#     DELIVERY §5.2 — removal = revert after the G6/reserved-keyword fix
+#     lands; the v1 surface keeps the working spelling).
+#   fix:g4 — the 9 `dom.on*` WARN014 skips are RECORDED: they appear on
+#     IMPORTERS of this module (the handler-typed exports — on, on_input,
+#     on_submit, on_frame, on_resize, on_keyboard, on_pointer, on_focus,
+#     on_pointer_lock), read through the documented host binding at the
+#     harness boundary (the DOM_NS assembly). A clean module check is
+#     expected here.
+#   fix:codegen001 — the Rust emit-across-imports block persists; the TS
+#     lane is the proven runtime lane (attempted + recorded per boundary).
+#   LOCALE002 advisories (recorded, non-blocking — Q3 resolution: leave;
+#     they parse + emit): `local`, `width`, `alt`, `shift`, `id`, `status`,
+#     `ok`, `require`, `on` as field/fn names on this surface.
+
+# pagina:pagina supplies Action (the on_action payload): a binding module can
+# only name the genus types the faber product facade already knows.
+import from "pagina:pagina"
+
+@ public
+class Scope {
+    mut string selector = ""
+}
+
+@ public
+class Element {
+    mut string selector = ""
+}
+
+# Hydration snapshot node: the identity set of the scoped root — one DomNode
+# per descendant carrying a data-pagina attribute. Local type. The canonical
+# pair (namespace + local) mirrors DOM namespaceURI + localName,
+# case-preserved, so SVG camel-case names (foreignObject) and HTML/SVG
+# same-local-name elements stay distinguishable; tag remains for the landed
+# consumers.
+@ public
+class DomNode {
+    mut string identity = ""
+    mut string tag = ""
+    mut string namespace = ""
+    mut string local = ""
+}
+
+@ public
+class DomEvent {
+    mut string kind = ""
+    mut bool default_prevented = false
+}
+
+@ public
+class FrameState {
+    mut int frame = 0
+    mut f32 time_ms = 0.0
+    mut f32 delta_ms = 0.0
+}
+
+@ public
+class ResizeState {
+    mut int width = 0
+    mut int height = 0
+    mut f32 device_pixel_ratio = 1.0
+}
+
+@ public
+class KeyboardState {
+    mut string kind = ""
+    mut string key = ""
+    mut string code = ""
+    mut bool repeat = false
+    mut bool alt = false
+    mut bool ctrl = false
+    mut bool shift = false
+    mut bool meta = false
+}
+
+@ public
+class PointerState {
+    mut string kind = ""
+    mut f32 x = 0.0
+    mut f32 y = 0.0
+    mut f32 movement_x = 0.0
+    mut f32 movement_y = 0.0
+    mut int button = 0
+    mut bool primary = false
+}
+
+@ public
+class FocusState {
+    mut bool focused = false
+}
+
+@ public
+class PointerLockState {
+    mut bool supported = false
+    mut bool locked = false
+    mut bool denied = false
+    mut bool target_matches = false
+}
+
+@ public
+class Subscription {
+    mut int id = 0
+}
+
+@ public
+class SubmitOptions {
+    mut bool prevent_default = true
+}
+
+@ public
+class FetchRequest {
+    mut string url
+    mut string method = "GET"
+    mut string body optional
+}
+
+@ public
+class FetchResponse {
+    mut int status = 0
+    mut bool ok = false
+    mut string body = ""
+}
+
+@ public
+type EventHandler = (DomEvent) capture → void
+
+@ public
+type InputHandler = (Element, string) capture → void
+
+@ public
+type SubmitHandler = (Element) capture → void
+
+@ public
+type FrameHandler = (FrameState) capture → void
+
+@ public
+type ResizeHandler = (ResizeState) capture → void
+
+@ public
+type KeyboardHandler = (KeyboardState) capture → void
+
+@ public
+type PointerHandler = (PointerState) capture → void
+
+@ public
+type FocusHandler = (FocusState) capture → void
+
+@ public
+type PointerLockHandler = (PointerLockState) capture → void
+
+@ public
+type ActionHandler = (pagina.Action) capture → void
+
+@ public
+type HashHandler = (string) capture → void
+
+@ public
+fn scope(string selector) → Scope {
+    return Scope { selector = selector }
+}
+
+@ public
+fn element(string selector) → Element {
+    return Element { selector = selector }
+}
+
+# Scoped query returns null when no descendant matches. Runtime binding:
+# webDomQuery(scope, selector).
+@ public
+fn query(Scope scope, string selector) → Element ∪ none {
+    print scope
+    print selector
+    return null
+}
+
+# Scoped require traps on a missing descendant. Runtime binding:
+# webDomRequire(scope, selector).
+@ public
+fn require(Scope scope, string selector) → Element {
+    print scope
+    return Element { selector = selector }
+}
+
+# Scoped all returns every matching descendant. Runtime binding:
+# webDomAll(scope, selector).
+@ public
+fn all(Scope scope, string selector) → list<Element> {
+    print scope
+    print selector
+    let list<Element> elements ← empty
+    return elements
+}
+
+# Scoped hydration snapshot: one DomNode per descendant of the scoped root
+# carrying a data-pagina attribute (identity + tag + canonical namespace/local
+# pair). Fail-closed on a null scope; empty list when no [data-pagina] nodes
+# exist. Runtime binding: webDomSnapshot(scope).
+@ public
+fn snapshot(Scope scope) → list<DomNode> ∪ none {
+    print scope
+    return null
+}
+
+@ public
+fn text_set(Element element, string value) → void {
+    print element
+    print value
+}
+
+@ public
+fn attr_set(Element element, string name, string value) → void {
+    print element
+    print name
+    print value
+}
+
+@ public
+fn attr_remove(Element element, string name) → void {
+    print element
+    print name
+}
+
+@ public
+fn class_add(Element element, string class_name) → void {
+    print element
+    print class_name
+}
+
+@ public
+fn class_remove(Element element, string class_name) → void {
+    print element
+    print class_name
+}
+
+@ public
+fn class_toggle(Element element, string class_name) → void {
+    print element
+    print class_name
+}
+
+@ public
+fn on(Element element, string event_name, EventHandler handler) → Subscription {
+    print element
+    print event_name
+    print handler
+    return Subscription { id = 0 }
+}
+
+@ public
+fn unsubscribe(Subscription subscription) → void {
+    print subscription
+}
+
+# The forced rename (fix:sem005-renamed): the en type keyword `value` makes
+# the exact `value` spelling a duplicate definition (SEM005, probe P2/P3);
+# the working spelling is `input_value` (route pagina:dom.input_value →
+# webDomValue). The value READ of an Element.
+@ public
+fn input_value(Element element) → string {
+    print element
+    return ""
+}
+
+@ public
+fn value_set(Element element, string value) → void {
+    print element
+    print value
+}
+
+@ public
+fn on_input(Element element, InputHandler handler) → Subscription {
+    print element
+    print handler
+    return Subscription { id = 0 }
+}
+
+@ public
+fn on_submit(Element element, SubmitOptions options, SubmitHandler handler) → Subscription {
+    print element
+    print options
+    print handler
+    return Subscription { id = 0 }
+}
+
+@ public
+fn on_frame(FrameHandler handler) → Subscription {
+    print handler
+    return Subscription { id = 0 }
+}
+
+@ public
+fn on_resize(ResizeHandler handler) → Subscription {
+    print handler
+    return Subscription { id = 0 }
+}
+
+@ public
+fn on_keyboard(Element element, string event_name, KeyboardHandler handler) → Subscription {
+    print element
+    print event_name
+    print handler
+    return Subscription { id = 0 }
+}
+
+@ public
+fn on_pointer(Element element, string event_name, PointerHandler handler) → Subscription {
+    print element
+    print event_name
+    print handler
+    return Subscription { id = 0 }
+}
+
+@ public
+fn on_focus(Element element, string event_name, FocusHandler handler) → Subscription {
+    print element
+    print event_name
+    print handler
+    return Subscription { id = 0 }
+}
+
+@ public
+fn pointer_lock_state(Element element) → PointerLockState {
+    print element
+    return PointerLockState {
+        supported = false,
+        locked = false,
+        denied = false,
+        target_matches = false
+    }
+}
+
+@ public
+fn request_pointer_lock(Element element) → PointerLockState {
+    print element
+    return PointerLockState {
+        supported = false,
+        locked = false,
+        denied = true,
+        target_matches = false
+    }
+}
+
+@ public
+fn exit_pointer_lock() → PointerLockState {
+    return PointerLockState {
+        supported = false,
+        locked = false,
+        denied = false,
+        target_matches = false
+    }
+}
+
+@ public
+fn on_pointer_lock(Element element, PointerLockHandler handler) → Subscription {
+    print element
+    print handler
+    return Subscription { id = 0 }
+}
+
+@ public
+fn prevent_default(DomEvent event) → DomEvent {
+    return DomEvent { kind = event.kind, default_prevented = true }
+}
+
+@ public
+fn fetch_text(FetchRequest request) async → FetchResponse ⇥ string {
+    print request
+    return FetchResponse { status = 0, ok = false, body = "" }
+}
+
+# Replace the element's children with the given markup (pagina.html_view
+# output). Focus survives: if the focused element was inside and carried a
+# data-pagina identity, the new element with that identity takes focus and
+# the text selection back. Runtime binding: webDomHtmlSet.
+@ public
+fn html_set(Element element, string html) → void {
+    print element
+    print html
+}
+
+# One listener on root for event_name; fires handler only when the event
+# target sits inside a data-pagina-marked element within root, so it keeps
+# working across html_set re-renders. Runtime binding: webDomOnAction.
+@ public
+fn on_action(Element root, string event_name, ActionHandler handler) → Subscription {
+    print root
+    print event_name
+    print handler
+    return Subscription { id = 0 }
+}
+
+@ public
+fn focus(Element element) → void {
+    print element
+}
+
+# location.hash, "" when empty. Runtime binding: webDomLocationHash.
+@ public
+fn location_hash() → string {
+    return ""
+}
+
+# Fires with the new location.hash on every hashchange. Runtime binding:
+# webDomOnHash.
+@ public
+fn on_hash(HashHandler handler) → Subscription {
+    print handler
+    return Subscription { id = 0 }
+}

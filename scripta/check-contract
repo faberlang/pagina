@@ -1,0 +1,12 @@
+#!/usr/bin/env bash
+# pagina/scripta/check-contract — tests/contract-test.ts: every pagina:dom and
+# pagina:canvas2d route agrees across src/*.fab, bindings/ts.toml and runtime/*.ts.
+# Needs tsc and node on PATH.
+set -euo pipefail
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+out="$(mktemp -d)"
+trap 'rm -f "$out"/package.json; find "$out" -name "*.js" -delete; find "$out" -depth -type d -empty -delete' EXIT
+tsc --strict --module CommonJS --target ES2022 --lib ES2022,DOM --skipLibCheck \
+  --outDir "$out" "$ROOT/tests/contract-test.ts"
+echo '{"type":"commonjs"}' > "$out/package.json"
+(cd "$ROOT" && node "$out/contract-test.js")

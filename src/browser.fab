@@ -1,0 +1,617 @@
+# pagina/src/browser.fab — pagina:browser — the browser mount/update/dispose lifecycle.
+#
+# Stage 3 U2 (browser-mount) + Stage 4 U6 (seam restoration) +
+# web-surface-import U4 (browser-flip-harness-rewire, the pagina:dom flip).
+# The host seam is pagina:dom (pagina-owned), consumed DIRECTLY — the spec-locked
+# shape `mount(dom.Scope, View, Theme)` per browser-lifecycle.md §1.
+#
+# MODULE SHAPE (locked):
+#   - FLAT: public signatures reference pagina:pagina types + the pagina:dom seam
+#     types (dom.Scope/dom.DomNode) — the cross-package export skip no
+#     longer applies (cds-u6: imported-sibling signatures export).
+#   - PURE: mount/replace/dispose are PURE PLANNERS over the host seam —
+#     they compute the render plan (serialized markup, theme cascade,
+#     identity index, hydration diagnostics, binding plan, effect list);
+#     the host executes the plan against the DOM. Deterministic bytes over
+#     author order.
+#   - HYDRATION VIA THE TYPED SNAPSHOT (head-cto fire-13 + the U6 seam
+#     discovery): mount derives the pre-existing identity set + the
+#     per-identity tag names from `dom.snapshot(scope)` — a TYPED read
+#     (identity + tag per data-pagina descendant; NO textual DOM parse). The
+#     bind-vs-create + changed comparison normalizes BOTH sides to TAG NAMES:
+#     the view side extracts the tag name from the serializer's open tag,
+#     the present side uses the snapshot's typed tag. Tag names carry no
+#     quotes, so the serializer's single-quote vs the real DOM's
+#     double-quote serialization never enters the comparison (the
+#     discovery's quote-style finding resolved at the comparison level).
+#
+# fix:<id> markers:
+#   fix:codegen001 — browser.fab is ts-only because pagina:dom is ts-only
+#     (Rust emit of a pagina:dom-importing module is doubly out) — recorded,
+#     never the gate.
+#   fix:prim-nullable — RESOLVED for the narrowed-list case (nn-u3b,
+#     radix 255c4c8cf): `if nodes not is null { … }` flow-narrows the
+#     union binding, so `nodes.length()` / `nodes[i].identity` call
+#     directly on the narrowed receiver. Remaining surface: a primitive
+#     `T ∪ null` const/var annotation and a `!` unwrap of a primitive
+#     nullable still do not parse in named fn bodies (PARSE030/PARSE001);
+#     workaround kept at the mount sites (`coalesce ""` on the null-checked
+#     calls).
+#   fix:g5 — NONE: mount/replace/dispose/region_root/event_subscription/binding/
+#     focus_held/focus_target/parse_identities/element_tag/tag_name/
+#     tag_at/identities_from_nodes/tags_from_nodes probed collision-free on
+#     in-tree radix 0.80.0 (a free fn may share a class name — G5's
+#     collision is enum-member-specific).
+#   fix:snapshot-name-collision — the carrier names avoid kernel type
+#     names (EventName/Effect/Update/View/…) AND the pagina:dom genus
+#     names (Scope/Element/DomNode/DomEvent/… — the seam types are
+#     imported, never re-declared).
+
+import from "pagina:pagina" public * as pagina
+import from "pagina:dom" public * as dom
+
+# ---------------------------------------------------------------------------
+# Mounted-region carriers (the locked Mounted state shape — plain value
+# carriers, not DOM seam handles; the seam handle IS dom.Scope).
+# ---------------------------------------------------------------------------
+
+# A mounted region root handle (the region this mount owns — the scope
+# selector doubles as the region identity for scroll-anchor intent).
+@ public
+class RegionRoot {
+    mut string identity
+}
+
+# A live subscription handle; the host maps identity → the bound
+# pagina:dom subscription on the node (data-pagina='identity').
+@ public
+class EventSubscription {
+    mut string identity
+    mut string event_name
+}
+
+# One binding-plan entry: a view identity + its hydration status.
+# status "bind" = bind the existing matching node (hydration);
+# status "create" = create/replace the node from the View.
+@ public
+class Binding {
+    mut string identity
+    mut string status
+}
+
+# Mounted — the mount state carrier (delivery U2 done_when (b)): host
+# state (scope + root + subscriptions), current View + active Theme, the
+# render plan (markup + css), the identity index, the hydration
+# diagnostics, and the modeled focus state.
+@ public
+class Mounted {
+    mut dom.Scope scope
+    mut RegionRoot root
+    mut pagina.View view
+    mut pagina.Theme theme
+    mut string markup
+    mut string css_text
+    mut list<string> identities
+    mut list<string> diagnostics
+    mut list<Binding> bindings
+    mut list<EventSubscription> subscriptions
+    mut string focused_identity
+    mut string target_identity
+}
+
+# Kernel-owned constructors (G3 posture — ordinary functions over the same
+# public values, like the Stage 1/2/3-U1 kernel constructors). The scope is
+# constructed by the CALLER via the provider seam (`dom.scope(selector)`).
+@ public
+fn region_root(string identity) → RegionRoot {
+    return RegionRoot { identity = identity }
+}
+
+@ public
+fn event_subscription(string identity, string event_name) → EventSubscription {
+    return EventSubscription { identity = identity, event_name = event_name }
+}
+
+@ public
+fn binding(string identity, string status) → Binding {
+    return Binding { identity = identity, status = status }
+}
+
+# ---------------------------------------------------------------------------
+# The serializer's identity marker (policy (d) emission form). The kernel
+# always emits ` data-pagina="<escaped value>"` — the leading space makes the
+# marker distinguishable from the string appearing mid-text.
+# ---------------------------------------------------------------------------
+
+@ public
+fn identity_marker() → string {
+    return " data-pagina=§"('"')
+}
+
+# ---------------------------------------------------------------------------
+# Identity parsing over serialized Pagina markup. Returns every data-pagina
+# identity in document order (escaped form unescaped). Bounded fidelity:
+# text/attributes embedding the exact marker string are out of the proof
+# corpus (recorded). Operates on the VIEW markup ONLY (pagina's own serializer
+# output) — the present identity set comes from the typed snapshot.
+# ---------------------------------------------------------------------------
+
+@ public
+fn unescape(string text) → string {
+    mut string accum ← ""
+    mut int i ← 0
+    while i ≺ text.length() {
+        mut string fragment ← text.slice(i, i + 1) ⊥ ""
+        mut int step ← 1
+        if ¬ (i + 6 ≻ text.length()) and (text.slice(i, i + 6) ⊥ "") ≡ "&quot;" {
+            fragment ← "§"('"')
+            step ← 6
+        }
+        if ¬ (i + 5 ≻ text.length()) and (text.slice(i, i + 5) ⊥ "") ≡ "&#39;" {
+            fragment ← "'"
+            step ← 5
+        }
+        if ¬ (i + 5 ≻ text.length()) and (text.slice(i, i + 5) ⊥ "") ≡ "&amp;" {
+            fragment ← "&"
+            step ← 5
+        }
+        if ¬ (i + 4 ≻ text.length()) and (text.slice(i, i + 4) ⊥ "") ≡ "&lt;" {
+            fragment ← "<"
+            step ← 4
+        }
+        if ¬ (i + 4 ≻ text.length()) and (text.slice(i, i + 4) ⊥ "") ≡ "&gt;" {
+            fragment ← ">"
+            step ← 4
+        }
+        accum ← accum + fragment
+        i ← i + step
+    }
+    return accum
+}
+
+@ public
+fn parse_identities(string text) → list<string> {
+    mut list<string> identities ← empty
+    mut int i ← 0
+    while i ≺ text.length() {
+        if ¬ (i + 12 ≻ text.length()) and (text.slice(i, i + 12) ⊥ "") ≡ identity_marker() {
+            mut string raw ← ""
+            mut int j ← i + 12
+            mut bool terminated ← false
+            while j ≺ text.length() and ¬ terminated {
+                let string ch ← text.slice(j, j + 1) ⊥ ""
+                if ch ≡ "§"('"') {
+                    terminated ← true
+                }
+                if ¬ (ch ≡ "§"('"')) {
+                    raw ← raw + ch
+                }
+                j ← j + 1
+            }
+            if terminated {
+                identities.append(unescape(raw))
+                i ← j
+            }
+            if ¬ terminated {
+                i ← i + 1
+            }
+        } else {
+            i ← i + 1
+        }
+    }
+    return identities
+}
+
+# The open-tag shape of the element carrying the given identity (from the
+# previous '<' to the next '>') in the VIEW markup, or null when the
+# identity is absent or the element is malformed.
+@ public
+fn element_tag(string text, string identity) → string ∪ none {
+    mut int i ← 0
+    while i ≺ text.length() {
+        if ¬ (i + 12 ≻ text.length()) and (text.slice(i, i + 12) ⊥ "") ≡ identity_marker() {
+            mut string raw ← ""
+            mut int j ← i + 12
+            mut bool terminated ← false
+            while j ≺ text.length() and ¬ terminated {
+                let string ch ← text.slice(j, j + 1) ⊥ ""
+                if ch ≡ "§"('"') {
+                    terminated ← true
+                }
+                if ¬ (ch ≡ "§"('"')) {
+                    raw ← raw + ch
+                }
+                j ← j + 1
+            }
+            if terminated and unescape(raw) ≡ identity {
+                mut int a ← i
+                mut bool found ← false
+                while a ≻ 0 and ¬ found {
+                    let string ch ← text.slice(a - 1, a) ⊥ ""
+                    if ch ≡ "<" {
+                        found ← true
+                    }
+                    if ¬ (ch ≡ "<") {
+                        a ← a - 1
+                    }
+                }
+                mut int b ← j
+                mut bool closed ← false
+                while b ≺ text.length() and ¬ closed {
+                    let string ch ← text.slice(b, b + 1) ⊥ ""
+                    if ch ≡ ">" {
+                        closed ← true
+                    }
+                    if ¬ (ch ≡ ">") {
+                        b ← b + 1
+                    }
+                }
+                if found and closed {
+                    # In bounds (a ≥ 1, b ≺ length), so the default is unreachable.
+                    let string open_tag ← text.slice(a - 1, b + 1) ⊥ ""
+                    return open_tag
+                }
+                return null
+            }
+            i ← j
+        } else {
+            i ← i + 1
+        }
+    }
+    return null
+}
+
+# The TAG NAME of an open-tag string ("<button role='radio' …>" →
+# "button") — the first token after '<'. The hydration comparison
+# normalizes both sides to tag names: the view side extracts the tag name
+# from the serializer's open tag; the present side uses the typed tag name
+# from the hydration snapshot. Tag names carry no quotes, so the
+# serializer's single-quote vs the real DOM's double-quote serialization
+# never enters the comparison (the U6 discovery's quote-style finding).
+@ public
+fn tag_name(string tag) → string {
+    mut string result ← ""
+    mut int i ← 1
+    mut bool finished ← false
+    while i ≺ tag.length() and ¬ finished {
+        let string ch ← tag.slice(i, i + 1) ⊥ ""
+        if ch ≡ " " or ch ≡ ">" {
+            finished ← true
+        }
+        if ¬ (ch ≡ " ") and ¬ (ch ≡ ">") {
+            result ← result + ch
+        }
+        i ← i + 1
+    }
+    return result
+}
+
+# Occurrence count of an identity in a list.
+@ public
+fn count_occurrences(list<string> collection, string name) → int {
+    mut int count_occurrences ← 0
+    mut int i ← 0
+    while i ≺ collection.length() {
+        if collection[i] ≡ name {
+            count_occurrences ← count_occurrences + 1
+        }
+        i ← i + 1
+    }
+    return count_occurrences
+}
+
+# Distinct identities appearing more than once (the ambiguity set).
+@ public
+fn duplicate_identities(list<string> collection) → list<string> {
+    mut list<string> duplicates ← empty
+    mut int i ← 0
+    while i ≺ collection.length() {
+        let string identity ← collection[i]
+        if count_occurrences(collection, identity) ≻ 1 and ¬ duplicates.contains(identity) {
+            duplicates.append(identity)
+        }
+        i ← i + 1
+    }
+    return duplicates
+}
+
+# ---------------------------------------------------------------------------
+# The G4-safe tag-index adapters (the U6 discovery's item 4): consume the
+# provider's TYPED hydration snapshot (dom.snapshot → lista<DomNode> ∪
+# nihil — identity + tag name per data-pagina descendant) and produce the two
+# parallel string lists the pure policy fns take — the pre-existing
+# identity set + the aligned per-identity tag names. No textual DOM parse:
+# the identity set + tags arrive typed from the snapshot. A null snapshot
+# (the runtime returns null only for a null scope) narrows to empty.
+# ---------------------------------------------------------------------------
+
+@ public
+fn identities_from_nodes(list<dom.DomNode> ∪ none nodes) → list<string> {
+    mut list<string> result ← empty
+    if nodes ⊭ none {
+        mut int i ← 0
+        while i ≺ nodes.length() {
+            result.append(nodes[i].identity)
+            i ← i + 1
+        }
+    }
+    return result
+}
+
+@ public
+fn tags_from_nodes(list<dom.DomNode> ∪ none nodes) → list<string> {
+    mut list<string> result ← empty
+    if nodes ⊭ none {
+        mut int i ← 0
+        while i ≺ nodes.length() {
+            result.append(nodes[i].tag)
+            i ← i + 1
+        }
+    }
+    return result
+}
+
+# The tag name for a pre-existing identity: the aligned tag-index lookup
+# ("" when the identity is absent from the present set).
+@ public
+fn tag_at(string identity, list<string> identities, list<string> tags) → string {
+    mut int i ← 0
+    while i ≺ identities.length() {
+        if identities[i] ≡ identity {
+            return tags[i]
+        }
+        i ← i + 1
+    }
+    return ""
+}
+
+# ---------------------------------------------------------------------------
+# The hydration policy, exposed as pure string/list functions (G4-safe —
+# these signatures carry NO imported types, so they stay on the exported
+# file interface; mount composes them). The exempla + the assembled driver
+# both consume them: the check-time exempla asserts the policy decisions,
+# the runtime driver executes the plan.
+# ---------------------------------------------------------------------------
+
+# The binding-status decision for one View identity: "bind" (bind the
+# existing matching node — hydration) only when the identity is unique in
+# both markups AND the VIEW element's tag name equals the PRESENT node's
+# typed tag name (from the hydration snapshot); "create" (create/replace
+# the node from the View) otherwise — including every ambiguous/mismatched
+# case (duplicated identity, out-of-shape tag, missing node).
+@ public
+fn binding_status(
+    string identity,
+    list<string> view_identities,
+    list<string> present_identities,
+    string markup,
+    list<string> present_tags
+) → string {
+    mut bool bind ← false
+    if count_occurrences(present_identities, identity) ≡ 1 and count_occurrences(view_identities, identity) ≡ 1 {
+        let string tag_view ← tag_name(element_tag(markup, identity) coalesce "")
+        let string present_tag ← tag_at(identity, present_identities, present_tags)
+        if ¬ (tag_view ≡ "") and ¬ (present_tag ≡ "") and tag_view ≡ present_tag {
+            bind ← true
+        }
+    }
+    if bind then return "bind"
+    return "create"
+}
+
+# The hydration diagnostics for a mount, in deterministic order:
+#   duplicate:<id> — the identity appears more than once in the View markup
+#     or in the pre-existing markup (identity-hydration.md §6 ambiguity —
+#     never a silent bind);
+#   foreign:<id> — a pre-existing identity absent from the View (mismatch
+#     → the region is replaced from the View);
+#   changed:<id> — the identity is present in both, unique in both, but the
+#     element TAG NAMES differ (out-of-shape node → replaced from the View;
+#     the fidelity is the snapshot's tag-name surface — the landed
+#     dom.snapshot carries identity + tag name, recorded in
+#     browser-lifecycle.md).
+@ public
+fn hydration_diagnostics(
+    string markup,
+    list<string> view_identities,
+    list<string> present_identities,
+    list<string> present_tags
+) → list<string> {
+    mut list<string> diagnostics ← empty
+    let list<string> duplicate_view ← duplicate_identities(view_identities)
+    mut int di ← 0
+    while di ≺ duplicate_view.length() {
+        diagnostics.append("duplicate:" + duplicate_view[di])
+        di ← di + 1
+    }
+    let list<string> duplicate_present ← duplicate_identities(present_identities)
+    mut int dj ← 0
+    while dj ≺ duplicate_present.length() {
+        diagnostics.append("duplicate:" + duplicate_present[dj])
+        dj ← dj + 1
+    }
+    mut int ek ← 0
+    while ek ≺ present_identities.length() {
+        let string identity ← present_identities[ek]
+        if ¬ view_identities.contains(identity) {
+            diagnostics.append("foreign:" + identity)
+        }
+        ek ← ek + 1
+    }
+    mut int mi ← 0
+    while mi ≺ view_identities.length() {
+        let string identity ← view_identities[mi]
+        if count_occurrences(present_identities, identity) ≡ 1 and count_occurrences(view_identities, identity) ≡ 1 {
+            let string tag_view ← tag_name(element_tag(markup, identity) coalesce "")
+            let string present_tag ← tag_at(identity, present_identities, present_tags)
+            if ¬ (tag_view ≡ "") and ¬ (present_tag ≡ "") and tag_view ≢ present_tag {
+                diagnostics.append("changed:" + identity)
+            }
+        }
+        mi ← mi + 1
+    }
+    return diagnostics
+}
+
+# ---------------------------------------------------------------------------
+# The mount lifecycle. Pure planner over the host seam: renders the View
+# into the scope (serialized markup), applies the theme cascade, and
+# hydrates — the pre-existing identity set + per-identity tag names come
+# from the provider's TYPED hydration snapshot (dom.snapshot — no textual
+# DOM parse); matching data-pagina nodes bind instead of being recreated;
+# mismatch diagnoses + replaces the mismatched region from the View
+# (declared policy); duplicate data-pagina values are diagnosed, never a
+# silent bind (identity-hydration.md §6).
+# ---------------------------------------------------------------------------
+
+@ public
+fn mount(dom.Scope scope, pagina.View view, pagina.Theme theme) → Mounted ∪ none {
+    # Fail-closed: an invalid View (html_view null), an invalid Theme
+    # (theme_css null), or a null hydration snapshot (the runtime returns
+    # null only for a null scope) never mounts — no partial region. The
+    # nullable checks run against the call / the bound nullable
+    # (fix:prim-nullable workaround).
+    if pagina.html_view(view) ⊨ none then return null
+    let string markup ← pagina.html_view(view) coalesce ""
+    if pagina.theme_css(theme) ⊨ none then return null
+    let string css ← pagina.theme_css(theme) coalesce ""
+
+    let list<string> view_identities ← parse_identities(markup)
+
+    # The typed hydration read (head-cto fire-13 + the U6 discovery): the
+    # provider's snapshot per data-pagina descendant → the parallel string
+    # lists the policy fns consume. The Scope.textus_praesens carrier is
+    # GONE — the pre-existing state is READ from the DOM, never carried.
+    let list<dom.DomNode> ∪ none nodes ← dom.snapshot(scope)
+    if nodes ⊨ none then return null
+    let list<string> present_identities ← identities_from_nodes(nodes)
+    let list<string> present_tags ← tags_from_nodes(nodes)
+
+    # The hydration policy (diagnose + bind) lives in the exposed pure
+    # functions above — mount composes them into the plan.
+    let list<string> diagnostics ← hydration_diagnostics(markup, view_identities, present_identities, present_tags)
+
+    # Binding plan: per View identity in order (binding_status decides).
+    mut list<Binding> bindings ← empty
+    mut int li ← 0
+    while li ≺ view_identities.length() {
+        let string status ← binding_status(view_identities[li], view_identities, present_identities, markup, present_tags)
+        bindings.append(binding(view_identities[li], status))
+        li ← li + 1
+    }
+
+    # Region-bind subscriptions: one per View identity (the U2 dispose
+    # proof surface; the app's event bindings are app-typed in U3). The
+    # host binds a pagina:dom on(node, "pagina:binding") per descriptor.
+    mut list<EventSubscription> subscriptions ← empty
+    mut int sub ← 0
+    while sub ≺ view_identities.length() {
+        subscriptions.append(event_subscription(view_identities[sub], "pagina:binding"))
+        sub ← sub + 1
+    }
+
+    return Mounted {
+        scope = scope,
+        root = region_root(scope.selector),
+        view = view,
+        theme = theme,
+        markup = markup,
+        css_text = css,
+        identities = view_identities,
+        diagnostics = diagnostics,
+        bindings = bindings,
+        subscriptions = subscriptions,
+        focused_identity = "",
+        target_identity = ""
+    }
+}
+
+# ---------------------------------------------------------------------------
+# The replace lifecycle. Rerenders/replaces the explicitly mounted region
+# with the next View and returns the update result (Update) whose
+# declarative effects are derived from the before/after state
+# (behavior-design §3.1/§3.2): focus restoration to the pre-replacement
+# focused identity (modeled via focus_held), declared focus movement
+# (modeled via focus_target), and scroll-anchor intent for the region.
+# The host executes the effects after replacement — declarative on the
+# update result, never imperative post-update user-code calls.
+# ---------------------------------------------------------------------------
+
+@ public
+fn replace(Mounted m, pagina.View view) → pagina.Update ∪ none {
+    if pagina.html_view(view) ⊨ none then return null
+    mut list<pagina.Effect> effects ← empty
+    if ¬ (m.focused_identity ≡ "") {
+        effects.append(pagina.restore(m.focused_identity))
+    }
+    if ¬ (m.target_identity ≡ "") {
+        effects.append(pagina.direct(m.target_identity))
+    }
+    effects.append(pagina.anchor(m.root.identity))
+    return pagina.update(view, effects)
+}
+
+# The dispose lifecycle. Unsubscribes every active subscription and clears
+# the region. Pure marker here (the host executes the unsubscribe plan —
+# the pagina:dom surface binds through the documented provider seam).
+@ public
+fn dispose(Mounted m) → void {
+}
+
+# --- modeled focus state (before/after state for effect derivation) ------
+
+# Model: the pre-replacement focused identity (→ Restore on replace).
+# The host mirrors the model onto the actual DOM focus at execution.
+@ public
+fn focus_held(Mounted m, string identity) → Mounted {
+    return Mounted {
+        scope = m.scope,
+        root = m.root,
+        view = m.view,
+        theme = m.theme,
+        markup = m.markup,
+        css_text = m.css_text,
+        identities = m.identities,
+        diagnostics = m.diagnostics,
+        bindings = m.bindings,
+        subscriptions = m.subscriptions,
+        focused_identity = identity,
+        target_identity = m.target_identity
+    }
+}
+
+# Model: a declared focus-movement target identity (→ Direct on replace).
+@ public
+fn focus_target(Mounted m, string identity) → Mounted {
+    return Mounted {
+        scope = m.scope,
+        root = m.root,
+        view = m.view,
+        theme = m.theme,
+        markup = m.markup,
+        css_text = m.css_text,
+        identities = m.identities,
+        diagnostics = m.diagnostics,
+        bindings = m.bindings,
+        subscriptions = m.subscriptions,
+        focused_identity = m.focused_identity,
+        target_identity = identity
+    }
+}
+
+# ---------------------------------------------------------------------------
+# The declarative loop: an app keeps its state, renders it to a pagina.View,
+# and shows the view in a region root; dom.on_action on the same root turns
+# user events into Actions keyed by data-pagina identity, the app updates its
+# state, and shows again.
+# ---------------------------------------------------------------------------
+
+# Render view into root, replacing its children. Fail-closed: a view that
+# html_view rejects leaves the DOM untouched and returns false.
+@ public
+fn show(dom.Element root, pagina.View view) → bool {
+    if pagina.html_view(view) ⊨ none then return false
+    dom.html_set(root, pagina.html_view(view) coalesce "")
+    return true
+}
+

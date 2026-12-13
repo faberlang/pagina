@@ -1,0 +1,98 @@
++++
+term = "assemble"
+kind = "concept"
+category = "library"
+locale = "en"
++++
+# pagina/exempla/assemble.fab — Stage 2 U2 exempla for product assembly +
+# cascade ordering in src/pagina.fab. Covers every U2 done_when (f) case:
+# bundle dedup (two identical bundles → one); topo order (a depends-on-b →
+# b precedes a); stable-identity tie-break (unrelated packages ordered
+# lexicographically); cycle rejection; duplicate-identity-different-content
+# rejection; cascade layer order (reset → tokens → components → libraries →
+# application) with and without a reset bundle; invalid rule rejection;
+# duplicate token identity with different content rejection (the shared
+# token-layer rule).
+#
+# fix:<id> markers: none applied beyond the kernel's — the assemble verb is
+# not reserved (fix:g5 — NONE); fix:codegen001 — the Rust emit-across-imports
+# block persists, the TS lane is the proven lane.
+
+import from "pagina:pagina" pagina
+
+main {
+    # The base theme (full core baseline; the token layer is identical across
+    # every assembly below).
+    let pagina.Theme solaris ← pagina.theme("solaris", [pagina.token("surface.canvas", "#ffffff"), pagina.token("surface.panel", "#f9fafb"), pagina.token("text.primary", "#111827"), pagina.token("text.muted", "#6b7280"), pagina.token("border.default", "#e5e7eb"), pagina.token("accent.primary", "#2563eb"), pagina.token("state.positive", "#16a34a"), pagina.token("state.caution", "#d97706")])
+    let string tokens_css ← ":root { --surface-canvas: #ffffff; --surface-panel: #f9fafb; --text-primary: #111827; --text-muted: #6b7280; --border-default: #e5e7eb; --accent-primary: #2563eb; --state-positive: #16a34a; --state-caution: #d97706; }\n"
+
+    # --- (f) bundle dedup: two identical bundles → one --------------------
+    let pagina.Bundle panel ← pagina.bundle("panel", pagina.Style { rules = [pagina.Rule { selector = ".panel", declarations = [pagina.Declaration { name = "color", value = "var(--text-primary)" }] }] })
+    let pagina.Style ∪ none dedup_result ← pagina.assemble(solaris, null, [panel, panel], [], [], null)
+    assert not (dedup_result ≡ null)
+    let string dedup_css ← pagina.css(pagina.Style { rules = dedup_result!rules }) coalesce ""
+    assert dedup_css ≡ tokens_css + ".panel { color: var(--text-primary); }\n"
+
+    # --- (f) topo order: a depends-on-b → b precedes a --------------------
+    let pagina.Bundle lib_a ← pagina.bundle("a", pagina.Style { rules = [pagina.Rule { selector = ".a", declarations = [pagina.Declaration { name = "display", value = "grid" }] }] })
+    let pagina.Bundle lib_b ← pagina.bundle("b", pagina.Style { rules = [pagina.Rule { selector = ".b", declarations = [pagina.Declaration { name = "display", value = "block" }] }] })
+    let pagina.Style ∪ none topo_result ← pagina.assemble(solaris, null, [], [pagina.order("a", ["b"]), pagina.order("b", [])], [lib_a, lib_b], null)
+    let string topo_css ← pagina.css(pagina.Style { rules = topo_result!rules }) coalesce ""
+    assert topo_css ≡ tokens_css + ".b { display: block; }\n.a { display: grid; }\n"
+
+    # --- (f) tie-break: unrelated packages ordered by stable identity -----
+    let pagina.Bundle lib_zeta ← pagina.bundle("zeta", pagina.Style { rules = [pagina.Rule { selector = ".zeta", declarations = [pagina.Declaration { name = "color", value = "red" }] }] })
+    let pagina.Bundle lib_alpha ← pagina.bundle("alpha", pagina.Style { rules = [pagina.Rule { selector = ".alpha", declarations = [pagina.Declaration { name = "color", value = "blue" }] }] })
+    let pagina.Style ∪ none tie_result ← pagina.assemble(solaris, null, [], [pagina.order("zeta", []), pagina.order("alpha", [])], [lib_zeta, lib_alpha], null)
+    let string tie_css ← pagina.css(pagina.Style { rules = tie_result!rules }) coalesce ""
+    assert tie_css ≡ tokens_css + ".alpha { color: blue; }\n.zeta { color: red; }\n"
+
+    # --- (f) cycle rejection (fail-closed) --------------------------------
+    let pagina.Style ∪ none cycle_result ← pagina.assemble(solaris, null, [], [pagina.order("a", ["b"]), pagina.order("b", ["a"])], [lib_a, lib_b], null)
+    assert cycle_result ≡ null
+
+    # --- (f) duplicate-identity-different-content rejection ---------------
+    let pagina.Bundle panel_altera ← pagina.bundle("panel", pagina.Style { rules = [pagina.Rule { selector = ".panel", declarations = [pagina.Declaration { name = "color", value = "blue" }] }] })
+    let pagina.Style ∪ none conflict_result ← pagina.assemble(solaris, null, [panel, panel_altera], [], [], null)
+    assert conflict_result ≡ null
+
+    # --- (f) cascade layer order WITH a reset bundle ----------------------
+    let pagina.Style reset ← pagina.Style { rules = [pagina.Rule { selector = "*", declarations = [pagina.Declaration { name = "margin", value = "0" }] }] }
+    let pagina.Bundle app ← pagina.bundle("app", pagina.Style { rules = [pagina.Rule { selector = ".app", declarations = [pagina.Declaration { name = "gap", value = "1rem" }] }] })
+    let pagina.Style ∪ none full_result ← pagina.assemble(solaris, reset, [panel], [pagina.order("a", ["b"]), pagina.order("b", [])], [lib_a, lib_b], app)
+    let string full_css ← pagina.css(pagina.Style { rules = full_result!rules }) coalesce ""
+    assert full_css ≡ "* { margin: 0; }\n" + tokens_css + ".panel { color: var(--text-primary); }\n.b { display: block; }\n.a { display: grid; }\n.app { gap: 1rem; }\n"
+
+    # --- (f) cascade layer order WITHOUT a reset bundle -------------------
+    let pagina.Style ∪ none no_reset_result ← pagina.assemble(solaris, null, [panel], [pagina.order("a", ["b"]), pagina.order("b", [])], [lib_a, lib_b], app)
+    let string no_reset_css ← pagina.css(pagina.Style { rules = no_reset_result!rules }) coalesce ""
+    assert no_reset_css ≡ tokens_css + ".panel { color: var(--text-primary); }\n.b { display: block; }\n.a { display: grid; }\n.app { gap: 1rem; }\n"
+
+    # --- (f) invalid rule rejection (empty selector) ----------------------
+    let pagina.Bundle malum ← pagina.bundle("malum", pagina.Style { rules = [pagina.Rule { selector = "", declarations = [pagina.Declaration { name = "color", value = "red" }] }] })
+    let pagina.Style ∪ none invalid_result ← pagina.assemble(solaris, null, [malum], [], [], null)
+    assert invalid_result ≡ null
+
+    # --- (S-H1) HTML-context injection rejection (fail-closed) ------------
+    # A declaration value carrying the raw-text style-close sequence has no
+    # { } ; \n, so the structural checks alone cannot see it — the value
+    # check must (emitted CSS lives inside a <style> block; any "</" can
+    # close it).
+    let pagina.Bundle veneficum ← pagina.bundle("veneficum", pagina.Style { rules = [pagina.Rule { selector = ".panel", declarations = [pagina.Declaration { name = "color", value = "red</style><script>alert(1)</script><style>a:b" }] }] })
+    assert pagina.unclean_style_text("red</style><script>alert(1)</script><style>a:b")
+    let pagina.Style ∪ none veneficum_result ← pagina.assemble(solaris, null, [veneficum], [], [], null)
+    assert veneficum_result ≡ null
+
+    # --- (S-H1 regression) ordinary declarations still pass ----------------
+    # A slash-bearing font shorthand and a css-function value contain no
+    # end-tag opener — still valid, still emitted unchanged.
+    let pagina.Bundle legitimum ← pagina.bundle("legitimum", pagina.Style { rules = [pagina.Rule { selector = ".prose", declarations = [pagina.Declaration { name = "font", value = "12px/1.5 sans-serif" }, pagina.Declaration { name = "color", value = "rgba(15, 23, 42, 0.8)" }] }] })
+    let pagina.Style ∪ none legitimum_result ← pagina.assemble(solaris, null, [legitimum], [], [], null)
+    let string legitimum_css ← pagina.css(pagina.Style { rules = legitimum_result!rules }) coalesce ""
+    assert legitimum_css ≡ tokens_css + ".prose { font: 12px/1.5 sans-serif; color: rgba(15, 23, 42, 0.8); }\n"
+
+    # --- (d) duplicate token identity with different content rejects ------
+    let pagina.Theme gemina ← pagina.theme("gemina", [pagina.token("surface.canvas", "#ffffff"), pagina.token("surface.panel", "#f9fafb"), pagina.token("text.primary", "#111827"), pagina.token("text.muted", "#6b7280"), pagina.token("border.default", "#e5e7eb"), pagina.token("accent.primary", "#2563eb"), pagina.token("state.positive", "#16a34a"), pagina.token("state.caution", "#d97706"), pagina.token("state.caution", "#000000")])
+    let pagina.Style ∪ none token_dup_result ← pagina.assemble(gemina, null, [], [], [], null)
+    assert token_dup_result ≡ null
+}

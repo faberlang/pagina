@@ -1,0 +1,140 @@
+# pagina/proof/benchmark/extension-lib/src/extension.fab
+# Stage 1 U5 benchmark — the extension package's public surface (real package,
+# provider extensionlib). A SEPARATE package from the kernel: own faber.toml,
+# flat single module (G4 rule), importing pagina:pagina through the public seam.
+#
+# This package contributes (public shape only — no pagina/radix edits):
+#   1. one custom view helper — bar_meter (horizontal bar meter with label
+#      and textual value) returning the kernel's pagina.View;
+#   2. one namespaced theme token — chart.axis.muted (campaign §5: extension
+#      libraries add namespaced tokens; Pagina does not widen a closed Theme)
+#      plus the component style bundle chart_style referencing it;
+#   3. the U6 static-render input: the app imports pagina:pagina + extensionlib:extension
+#      and renders the composition through pagina.html_view / pagina.css.
+#
+# Seam posture (recorded G/D workarounds, applied not fought):
+#   - G2: wildcard import + qualified references (bare type binds do not work);
+#   - G1: namespace values via the kernel's html_space()/svg_space() helpers;
+#   - G3: imported-union construction via kernel-owned constructors
+#     (element_full/element_view/...);
+#   - G4 seam (the U5 named escalation): this module's PUBLIC signatures
+#     reference the imported sibling type pagina.View / pagina.Style. If the
+#     export snapshot skips them (WARN014.file_interface_export_skipped), the
+#     app falls back to composing with pagina constructors + consuming the
+#     token + style bundle — recorded in stage-1-benchmark-static.md; the
+#     contract is not weakened (no duplicated View in this extension).
+#
+# Stage 2 U3 — fix:snapshot-name-collision (NEW observation, escalated to
+# the radix lane): the extension's local token class was originally named
+# `Token`, which COLLIDED with the kernel's U1 `Token` type in the
+# shared file-interface snapshot — importing BOTH packages made the snapshot
+# skip every class-returning export in both providers (WARN014 cascade) and
+# broke the app's token binding. The workaround: the extension's local token
+# class was renamed `Scopulus` (a distinct name — extension-local classes must
+# avoid kernel type names). Additionally the extension-local class name is
+# NOT a nameable qualified type from the app (SEM002 qualified_type_not_exported),
+# so consumers read tokens via field access on the zero-arg accessor call
+# results.
+#
+# MF-7 RESOLUTION (U0, pre-admission): the snapshot-collision removal
+# predicate was re-verified live against in-tree radix 0.80.0 (two
+# providers declaring the same-named class + a consumer importing both
+# check clean — no WARN014 cascade, no export skip). The triad
+# (`Scopulum`/`Scopulus`/`Scopula_formae`) is resolved: the kernel `Token`
+# type is the ONE token-carrier pattern; the per-package carriers are
+# DELETED. This extension's token accessors return `pagina.Token` values
+# (the kernel carrier); consumers read fields on the call result
+# (`pagina.token(ext.chart_axis_muted().name, ...).value`).
+
+import from "pagina:pagina" public * as pagina
+
+# --- Namespaced theme token (declared only; theme/token rendering is Stage 2)
+# The kernel `Token` carrier is the standardized token-carrier pattern.
+
+@ public
+fn chart_axis_muted() → pagina.Token {
+    return pagina.Token { name = "chart.axis.muted", value = "#6b7280" }
+}
+
+# --- Dark theme tokens — the second, materially different token
+# collection (Stage 2 U3). Same namespaced paths as the light palette, with
+# different values: the two-theme proof renders the same component tree
+# under both, and only the token layer differs.
+
+@ public
+fn chart_axis_muted_dark() → pagina.Token {
+    return pagina.Token { name = "chart.axis.muted", value = "#9ca3af" }
+}
+
+@ public
+fn chart_grid_muted() → pagina.Token {
+    return pagina.Token { name = "chart.grid.muted", value = "#e5e7eb" }
+}
+
+@ public
+fn chart_grid_muted_dark() → pagina.Token {
+    return pagina.Token { name = "chart.grid.muted", value = "#1f2937" }
+}
+
+# The extension's token collection (what a product assembler would collect;
+# product assembly / cascade ordering is Stage 2).
+@ public
+fn chart_tokens() → list<pagina.Token> {
+    return [ chart_axis_muted(), chart_grid_muted() ]
+}
+
+# The extension's dark token collection (the dark palette).
+@ public
+fn chart_tokens_dark() → list<pagina.Token> {
+    return [ chart_axis_muted_dark(), chart_grid_muted_dark() ]
+}
+
+# --- Custom view helper (G4 seam): horizontal bar meter with label + textual
+# value, returning the kernel's pagina.View. Behavior stays adjacent and typed
+# (Stage 3); this benchmark is static composition only.
+
+@ public
+fn bar_meter(string label, string value, int width) → pagina.View {
+    # The Property below (aria-valuenow) is a browser-lane DOM property:
+    # carried in the tree, NOT serialized statically (Stage 1 static
+    # posture; the data-prop: marker is superseded).
+    return pagina.element_full(
+        pagina.new_identity("pagina-chart-bar"),
+        pagina.html_space(),
+        "div",
+        [
+            pagina.Attribute { name = "role", value = "meter" },
+            pagina.Attribute { name = "aria-label", value = label },
+            pagina.Attribute { name = "data-latitudo", value = "§"(width) }
+        ],
+        [
+            pagina.Property { name = "aria-valuenow", value = value }
+        ],
+        [
+            pagina.element_view(pagina.html_space(), "span", [ pagina.text_view(label) ]),
+            pagina.element_view(pagina.html_space(), "x-bar", [
+                pagina.element_view(pagina.html_space(), "x-fill", [ pagina.text_view(value) ])
+            ])
+        ]
+    )
+}
+
+# --- Component style bundle (G4 seam): returns the kernel's pagina.Style; the
+# rule references the namespaced token as the CSS custom property
+# --chart-axis-muted (declared, not rendered — token rendering is Stage 2).
+
+@ public
+fn chart_style() → pagina.Style {
+    return pagina.Style {
+        rules = [
+            pagina.Rule {
+                selector = "[data-pagina='pagina-chart-bar']",
+                declarations = [
+                    pagina.Declaration { name = "color", value = "var(--chart-axis-muted)" },
+                    pagina.Declaration { name = "display", value = "grid" },
+                    pagina.Declaration { name = "gap", value = "0.5rem" }
+                ]
+            }
+        ]
+    }
+}

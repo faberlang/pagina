@@ -1,0 +1,24 @@
+[package]
+name = "pagina"
+version = "0.0.0"
+edition = "balbus"
+
+[library]
+provider = "pagina"
+
+[paths]
+source = "src"
+
+[build]
+kind = "lib"
+targets = ["ts"]
+
+# Web-surface-import U2 (web-import-u2-pagina-dom-runtime-bindings): the
+# pagina:dom host binding — the emitted pagina:dom references resolve to the
+# pagina-owned runtime via this bindings file (the faber-web [target.ts]
+# shape; DELIVERY.md §U2).
+[target.ts]
+bindings = "bindings/ts.toml"
+
+[reader]
+locale = "en"

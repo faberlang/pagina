@@ -1,0 +1,311 @@
+# Library-owned member fragment for the Latin reader surface.
+# Not a reader keyword pack — only [pack] + [[library_members]].
+# Canonical names stay the English source spellings in src/pagina.fab.
+#
+# Two identities for the same module:
+#   provider = "pagina"              — radix check (`pagina:pagina` import specifier)
+#   provider = "package", package = "pagina"  — faber FileInterface
+
+[pack]
+id = "la"
+schema_version = 2
+
+[[library_members]]
+provider = "pagina"
+module_path = ["pagina"]
+kind = "type"
+canonical = "View"
+surface = "Visus"
+
+[[library_members]]
+provider = "pagina"
+module_path = ["pagina"]
+kind = "type"
+canonical = "Space"
+surface = "Spatium"
+
+[[library_members]]
+provider = "pagina"
+module_path = ["pagina"]
+kind = "type"
+canonical = "Attribute"
+surface = "Attributum"
+
+[[library_members]]
+provider = "pagina"
+module_path = ["pagina"]
+kind = "type"
+canonical = "Property"
+surface = "Proprietas"
+
+[[library_members]]
+provider = "pagina"
+module_path = ["pagina"]
+kind = "type"
+canonical = "Identity"
+surface = "Identitas"
+
+[[library_members]]
+provider = "pagina"
+module_path = ["pagina"]
+kind = "type"
+canonical = "Style"
+surface = "Stylus"
+
+[[library_members]]
+provider = "pagina"
+module_path = ["pagina"]
+kind = "type"
+canonical = "Theme"
+surface = "Thema"
+
+[[library_members]]
+provider = "pagina"
+module_path = ["pagina"]
+kind = "type"
+canonical = "Token"
+surface = "Tessera"
+
+[[library_members]]
+provider = "pagina"
+module_path = ["pagina"]
+kind = "function"
+canonical = "text_view"
+surface = "textus_visus"
+
+[[library_members]]
+provider = "pagina"
+module_path = ["pagina"]
+kind = "function"
+canonical = "fragment_view"
+surface = "fragmentum_visus"
+
+[[library_members]]
+provider = "pagina"
+module_path = ["pagina"]
+kind = "function"
+canonical = "element_view"
+surface = "elementum_visus"
+
+[[library_members]]
+provider = "pagina"
+module_path = ["pagina"]
+kind = "function"
+canonical = "element_full"
+surface = "elementum_omne"
+
+[[library_members]]
+provider = "pagina"
+module_path = ["pagina"]
+kind = "function"
+canonical = "html_space"
+surface = "html_spatium"
+
+[[library_members]]
+provider = "pagina"
+module_path = ["pagina"]
+kind = "function"
+canonical = "svg_space"
+surface = "svg_spatium"
+
+[[library_members]]
+provider = "pagina"
+module_path = ["pagina"]
+kind = "function"
+canonical = "html_view"
+surface = "html_visus"
+
+[[library_members]]
+provider = "pagina"
+module_path = ["pagina"]
+kind = "function"
+canonical = "new_identity"
+surface = "nova_identitas"
+
+[[library_members]]
+provider = "pagina"
+module_path = ["pagina"]
+kind = "function"
+canonical = "css"
+surface = "stylus"
+
+[[library_members]]
+provider = "pagina"
+module_path = ["pagina"]
+kind = "function"
+canonical = "token"
+surface = "tessera"
+
+[[library_members]]
+provider = "pagina"
+module_path = ["pagina"]
+kind = "function"
+canonical = "theme"
+surface = "thema"
+
+[[library_members]]
+provider = "pagina"
+module_path = ["pagina"]
+kind = "function"
+canonical = "theme_css"
+surface = "thema_stylus"
+
+[[library_members]]
+provider = "package"
+package = "pagina"
+module_path = ["pagina"]
+kind = "type"
+canonical = "View"
+surface = "Visus"
+
+[[library_members]]
+provider = "package"
+package = "pagina"
+module_path = ["pagina"]
+kind = "type"
+canonical = "Space"
+surface = "Spatium"
+
+[[library_members]]
+provider = "package"
+package = "pagina"
+module_path = ["pagina"]
+kind = "type"
+canonical = "Attribute"
+surface = "Attributum"
+
+[[library_members]]
+provider = "package"
+package = "pagina"
+module_path = ["pagina"]
+kind = "type"
+canonical = "Property"
+surface = "Proprietas"
+
+[[library_members]]
+provider = "package"
+package = "pagina"
+module_path = ["pagina"]
+kind = "type"
+canonical = "Identity"
+surface = "Identitas"
+
+[[library_members]]
+provider = "package"
+package = "pagina"
+module_path = ["pagina"]
+kind = "type"
+canonical = "Style"
+surface = "Stylus"
+
+[[library_members]]
+provider = "package"
+package = "pagina"
+module_path = ["pagina"]
+kind = "type"
+canonical = "Theme"
+surface = "Thema"
+
+[[library_members]]
+provider = "package"
+package = "pagina"
+module_path = ["pagina"]
+kind = "type"
+canonical = "Token"
+surface = "Tessera"
+
+[[library_members]]
+provider = "package"
+package = "pagina"
+module_path = ["pagina"]
+kind = "function"
+canonical = "text_view"
+surface = "textus_visus"
+
+[[library_members]]
+provider = "package"
+package = "pagina"
+module_path = ["pagina"]
+kind = "function"
+canonical = "fragment_view"
+surface = "fragmentum_visus"
+
+[[library_members]]
+provider = "package"
+package = "pagina"
+module_path = ["pagina"]
+kind = "function"
+canonical = "element_view"
+surface = "elementum_visus"
+
+[[library_members]]
+provider = "package"
+package = "pagina"
+module_path = ["pagina"]
+kind = "function"
+canonical = "element_full"
+surface = "elementum_omne"
+
+[[library_members]]
+provider = "package"
+package = "pagina"
+module_path = ["pagina"]
+kind = "function"
+canonical = "html_space"
+surface = "html_spatium"
+
+[[library_members]]
+provider = "package"
+package = "pagina"
+module_path = ["pagina"]
+kind = "function"
+canonical = "svg_space"
+surface = "svg_spatium"
+
+[[library_members]]
+provider = "package"
+package = "pagina"
+module_path = ["pagina"]
+kind = "function"
+canonical = "html_view"
+surface = "html_visus"
+
+[[library_members]]
+provider = "package"
+package = "pagina"
+module_path = ["pagina"]
+kind = "function"
+canonical = "new_identity"
+surface = "nova_identitas"
+
+[[library_members]]
+provider = "package"
+package = "pagina"
+module_path = ["pagina"]
+kind = "function"
+canonical = "css"
+surface = "stylus"
+
+[[library_members]]
+provider = "package"
+package = "pagina"
+module_path = ["pagina"]
+kind = "function"
+canonical = "token"
+surface = "tessera"
+
+[[library_members]]
+provider = "package"
+package = "pagina"
+module_path = ["pagina"]
+kind = "function"
+canonical = "theme"
+surface = "thema"
+
+[[library_members]]
+provider = "package"
+package = "pagina"
+module_path = ["pagina"]
+kind = "function"
+canonical = "theme_css"
+surface = "thema_stylus"

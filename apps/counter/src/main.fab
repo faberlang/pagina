@@ -1,0 +1,52 @@
+# apps/counter — the declarative loop at its smallest: state renders to a
+# pagina.View, browser.show puts it in the region, and dom.on_action turns
+# clicks on data-pagina-marked buttons into state changes.
+
+import from "pagina:pagina"
+import from "pagina:dom"
+import from "pagina:browser"
+import from "pagina:web"
+
+class Counter {
+    mut int count
+}
+
+fn button(string identity, string label) → pagina.View {
+    return pagina.marked(identity, "button", [pagina.attr("type", "button")], [pagina.text_view(label)])
+}
+
+fn view(Counter state) → pagina.View {
+    let pagina.View count ← pagina.marked("count", "span", [pagina.attr("class", "count")], [pagina.text_view("§"(state.count))])
+    return pagina.fragment_view([button("dec", "-1"), count, button("inc", "+1"), button("reset", "reset")])
+}
+
+fn update(mut Counter state, pagina.Action action) → void {
+    switch action.identity {
+        case "inc" {
+            state.count ← state.count + 1
+        }
+        case "dec" {
+            state.count ← state.count - 1
+        }
+        case "reset" {
+            state.count ← 0
+        }
+        default {
+        }
+    }
+}
+
+@ WebController { selector = "#counter-app" }
+fn counter_controller(dom.Scope scope) → list<dom.Subscription> {
+    let dom.Element region ← dom.require(scope, ".region")
+    mut Counter state ← Counter { count ← 0 }
+    browser.show(region, view(state))
+    let dom.Subscription clicks ← dom.on_action(region, "click", fn (pagina.Action action) capture → void {
+        update(mut state, action)
+        browser.show(region, view(state))
+    })
+    return [clicks]
+}
+
+main {
+}

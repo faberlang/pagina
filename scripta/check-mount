@@ -1,0 +1,413 @@
+#!/usr/bin/env bash
+# pagina/scripta/check-mount — Stage 3 U4 interaction gate (new harness).
+#
+# Assembles the interactive composition (kernel + browser module + the
+# AUTHORED fake DOM (U9: scripta/harness_dom.fab emitted to TS) + reference
+# + extension + forms + app) and executes the segmented-control scripted
+# interaction sequence under node — FAIL-CLOSED: every assertion runs; any
+# assertion failure or non-zero exit FAILS the gate.
+#
+# The scripted sequence (stage-3-segmented-control.md §5, the U3 evidence
+# record — the reference mechanics): pointer select / pointer no-op /
+# keyboard focus-only / Space-Enter select / Home-End / replace +
+# focus-restoration + scroll-anchor / dispose. Synchronous only (the routed
+# async-gap boundary).
+#
+# The app is consumed through the harness-assembly path (the driver calls
+# the emitted functions directly). The webDom* surface binds at the
+# harness level (the authored fake DOM — the emitted function surface over
+# the fake-DOM records).
+#
+# Stage 4 U5 (pagina-s4-u5): the assembly also binds the formslib namespace
+# (FORMS_NS) — the canary-app runner (U3/U4, 9335ad1/689e87d) consumes
+# `forms.*` (the three-package cascade + the forms static render + the U4
+# behavior-plan assertions), so the assembled composition needs the forms
+# binding exactly like the other namespaces. This was a silent break at the
+# U3/U4 boundary (check-mount was not run at those closeouts); repaired here
+# with the same namespace-binding mechanics. The interaction gate itself is
+# unchanged (the segmented-control driver consumes no forms surface).
+#
+# Stage 4 U6 (pagina-s4-u6): the seam flip — browser.fab consumes the REAL
+# seam. Web-surface-import U4: that seam is now pagina:dom (the en surface —
+# the la `web:dom` provider dependency leaves pagina/src at this boundary).
+# The assembly binds the DOM_NS const over the authored fake
+# DOM (the bare Scope/DomNode types come from the driver boundary — the
+# emitted provider module's `class Element` would collide with the DOM
+# lib); the driver constructs scopes through the provider seam
+# (web_dom_scope(doc, ...)). fix:g4 and fix:web-dom-locale are REMOVED
+# (the cds-u5/u6 predicates landed).
+#
+# Stage 5 U9 (the dogfooding unit): the hand-written dom-shim.ts is
+# DELETED — the fake DOM is authored as Faber source
+# (scripta/harness_dom.fab, en locale) and the emitted module is assembled
+# here (strip_hdom). The driver's DOM-call sites are rewritten to the
+# emitted function surface (web_dom_*, element_*, doc_*, fake_event_*,
+# execute_mount_plan). The reference catalog re-home (Stage 5 U5–U8) is
+# bound here too (REF_NS + REF_ALIAS + the reference module emit) — the
+# pre-existing staleness that left check-mount RED since U5 is repaired at
+# this boundary (the segmented control is reference.segmented_control; the
+# theme is the canary's reference_theme). Assertion/orchestration drivers
+# stay TS (the hardening executed lane — recorded in stage-5-dogfooding.md).
+set -euo pipefail
+
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+source "$ROOT/scripta/graph.sh"
+source "$ROOT/scripta/runtime-link.sh"
+SCRATCH="$(mktemp -d "${TMPDIR:-/tmp}/pagina-u4-mount.XXXXXX")"
+trap 'rm -rf "$SCRATCH"' EXIT
+
+if [[ -n "${RADIX_ROOT:-}" ]]; then
+  RADIX="$RADIX_ROOT"
+elif [[ -d "$ROOT/../radix/crates/radix" ]]; then
+  RADIX="$ROOT/../radix"
+else
+  RADIX="$ROOT/../../../radix"
+fi
+
+if [[ ! -d "$RADIX/crates/radix" ]]; then
+  echo "check-mount: missing radix checkout at $RADIX" >&2
+  exit 1
+fi
+
+# `faber check`/`faber emit` own package-aware analysis and resolve sibling
+# provider imports through --library-home; `radix check`/`radix emit` are
+# single-file only and have no library home, so a file that imports a sibling
+# module (pagina:validate, pagina:dom, …) fails there. The retired
+# FABER_LIBRARY_HOME env branch is not read, so the flag is passed explicitly.
+FABER_BIN="${FABER_BIN:-$RADIX/target/debug/faber}"
+if [[ ! -x "$FABER_BIN" ]]; then
+  (cd "$RADIX" && cargo build -q -p faber)
+fi
+RADIX_BIN="$FABER_BIN"
+
+export FABER_LIBRARY_HOME="$ROOT/proof/benchmark/libhome"
+
+echo "check-mount: radix check both benchmark packages (benchmark library home)"
+"$FABER_BIN" check --library-home "$FABER_LIBRARY_HOME" --locale en "$ROOT/proof/benchmark/extension-lib/src/extension.fab"
+"$FABER_BIN" check --library-home "$FABER_LIBRARY_HOME" --locale en "$ROOT/proof/benchmark/canary-app/src/main.fab"
+
+echo "check-mount: TS emit the module graph (valida / pagina / browser / reference / extension / forms / harness dom / main + the pagina:dom seam)"
+emit_module "$ROOT/src/validate.fab" "pagina-validate.ts"
+emit_module "$ROOT/src/pagina.fab" "pagina-pagina.ts"
+emit_module "$ROOT/src/browser.fab" "pagina-browser.ts"
+emit_module "$ROOT/src/reference.fab" "pagina-reference.ts"
+emit_module "$ROOT/proof/benchmark/extension-lib/src/extension.fab" "extensionlib-extension.ts"
+emit_module "$ROOT/proof/extension-forms/src/forms.fab" "formslib-forms.ts"
+# Stage 5 U9: the AUTHORED fake DOM (Faber source -> the emitted module).
+emit_module "$ROOT/scripta/harness_dom.fab" "pagina-harness-dom.ts"
+emit_module "$ROOT/proof/benchmark/canary-app/src/main.fab" "main.ts"
+# The pagina:dom seam binds the authored fake-DOM surface.
+write_harness_dom_seam
+link_faber_runtime check-mount "$RADIX" "$SCRATCH"
+printf '{ "type": "module" }\n' > "$SCRATCH/package.json"
+
+{
+  # The driver rides IN the canary-app module (it reads the app's top-level
+  # fixtures and its namespace imports); the fake DOM arrives as real imports.
+  echo
+  echo "import { $(module_import_names pagina-harness-dom.ts) } from \"./pagina-harness-dom.js\";"
+  echo 'import { host as domHost } from "./pagina-dom.js";'
+  echo 'type Mounted = browser.Mounted;'
+  echo 'type Update = pagina.Update;'
+} > "$SCRATCH/driver.ts"
+cat >> "$SCRATCH/driver.ts" <<'DRIVER'
+// ---- pagina-s3-u4 interaction-gate driver (appended by check-mount) ------
+// Executes the scripted segmented-control sequence (U3 evidence §5)
+// against the assembled composition + the AUTHORED fake DOM. The app-typed
+// plan is consumed directly (the harness-assembly path); the Message union
+// discriminant is the emitted TS `tag` (the D2 emitter shape). Stage 4 U6:
+// the scope is constructed through the provider seam (web_dom_scope), which
+// resolves the selector against the document — so the region root must
+// exist before the scope is built.
+//
+// Stage 5 U9: the driver's DOM call sites ride the EMITTED function
+// surface (web_dom_*, element_*, doc_*, fake_event_*, execute_mount_plan).
+// The global installation (installFakeDom — globalThis.document/window)
+// stays at the driver boundary; the bare Scope type (the emitted provider
+// module's type shape) is declared here, not re-assembled.
+
+const installFakeDom = (): FakeDocument => {
+  const doc = fake_document();
+  globalThis.document = doc as unknown as Document;
+  globalThis.window = {
+    addEventListener: () => undefined,
+    removeEventListener: () => undefined,
+  } as unknown as Window & typeof globalThis;
+  return doc;
+};
+const doc = installFakeDom();
+resolve_region(doc, "#root");
+// The pagina:dom seam module (./pagina-dom.js) reads the document registered here.
+domHost.doc = doc;
+const assert = (cond: boolean, msg: string): void => {
+  if (!cond) {
+    throw new Error(`check-mount assert failed: ${msg}`);
+  }
+};
+const identityNodes = (): FakeElement[] => doc_query_all(doc, "[data-pagina]");
+const byIdentity = (id: string): FakeElement | undefined => identityNodes().find((n) => n.data_pagina === id);
+// The emitted function surface (no property/method syntax on the records).
+const attrOf = (id: string, name: string): string | null => {
+  const n = byIdentity(id);
+  return n === undefined ? null : element_attr_get(n, name);
+};
+const textOf = (id: string): string => {
+  const n = byIdentity(id);
+  return n === undefined ? "" : element_text(n);
+};
+
+// ---- app state (the update loop's model) --------------------------------
+let model = "ref-seg-control-1";
+let focused = "ref-seg-control-1";
+let announcements = 0;
+let clicksFired = 0;
+const props = control_props();
+
+// ---- mount the control onto an empty scope ------------------------------
+const mounted = browser.mount(web_dom_scope(doc, "#root"), reference.segmented_control(props), reference_theme());
+assert(mounted !== null, "mount returns a plan");
+// The real emitted types (Mounted/Update/View/Effect) are in scope in
+// this assembled file — use them directly (no structural shim types).
+let m: Mounted = mounted!;
+execute_mount_plan(doc, "#root", m, true);
+
+// ---- the update loop: update(message) → next View → replace ------------
+const applyMessage = (msg: Message): void => {
+  const nextModel = update_control(model, msg);
+  if (nextModel === model) {
+    return; // silent no-op (already-selected click) — §1.5
+  }
+  model = nextModel;
+  const next = reference.segmented_control(selected_props(props, model));
+  const r = browser.replace(m, next);
+  assert(r !== null, "replace returns the update result");
+  const update: Update = r!;
+  const nextMarkup = pagina.html_view(update.view) ?? "";
+  const nextPlan: MountedLike = {
+    ...m,
+    markup: nextMarkup,
+    bindings: m.identities.map((id) => ({ identity: id, status: "create" })),
+  };
+  execute_mount_plan(doc, "#root", nextPlan, true);
+  m = { ...m, markup: nextMarkup };
+  // Execute the declarative effects after replacement (focus by identity).
+  for (const e of update.effects) {
+    const key = pagina.effect_identity(e);
+    const target = byIdentity(key);
+    if (target !== undefined) {
+      doc_focus_node(doc, target);
+    }
+  }
+  // The live-region announcement (only when selection changed, §1.5).
+  announcements += 1;
+  const live = byIdentity("ref-seg-live");
+  assert(live !== undefined, "live region present after replacement");
+  web_dom_text_set(live!, announcement(props, model));
+  // Re-attach the subscriptions to the fresh nodes (the app re-attaches).
+  clearSubs();
+  bindSubscriptions();
+};
+
+// ---- focus movement (Moved: arrows/Home/End — focus only) ---------------
+const moveFocus = (identity: string): void => {
+  focused = identity;
+  for (const id of segment_order()) {
+    const node = byIdentity(id);
+    if (node !== undefined) {
+      web_dom_attr_set(node, "tabindex", id === identity ? "0" : "-1");
+    }
+  }
+  const target = byIdentity(identity);
+  assert(target !== undefined, `focus target present: ${identity}`);
+  doc_focus_node(doc, target!);
+};
+
+// ---- subscriptions (pagina:dom attaches by identity, never ambient) ------
+let subs: FakeSubscription[] = [];
+const clearSubs = (): void => {
+  for (const s of subs) {
+    web_dom_unsubscribe(doc, s);
+  }
+  subs = [];
+};
+const bindSubscriptions = (): void => {
+  for (const v of control_bindings()) {
+    const node = byIdentity(v.identity);
+    assert(node !== undefined, `binding target present: ${v.identity}`);
+    const handler = (): void => {
+      clicksFired += 1;
+      applyMessage(v.message(pagina.event_name(v.identity)));
+    };
+    subs.push(web_dom_on(doc, node!, v.event_name, handler));
+  }
+  for (const id of segment_order()) {
+    const node = byIdentity(id);
+    assert(node !== undefined, `keyboard target present: ${id}`);
+    subs.push(web_dom_on_keyboard(doc, node!, "keydown", (state) => {
+      const msg = key_message(focused, state.key as string);
+      if (msg.tag === "Selected") {
+        applyMessage(msg);
+      } else {
+        moveFocus(msg.identity);
+      }
+    }));
+  }
+};
+bindSubscriptions();
+
+// ---- 1. pointer click on the unselected seg-2 ---------------------------
+{
+  element_dispatch(byIdentity("ref-seg-control-2")!, fake_event("click"));
+  assert(model === "ref-seg-control-2", "pointer click selects seg-2");
+  assert(attrOf("ref-seg-control-2", "aria-selected") === "true", "seg-2 aria-selected flips true");
+  assert(attrOf("ref-seg-control-1", "aria-selected") === "false", "seg-1 aria-selected flips false");
+  assert(announcements === 1, "announcement fires once");
+  assert(textOf("ref-seg-live") === "Two selected", "live region reads Two selected");
+  assert(clicksFired === 1, "one click reached the binding");
+}
+
+// ---- 2. click on the already-selected seg-2: silent no-op ---------------
+{
+  element_dispatch(byIdentity("ref-seg-control-2")!, fake_event("click"));
+  assert(model === "ref-seg-control-2", "no-op click keeps the model");
+  assert(announcements === 1, "no announcement on the no-op (silent)");
+  assert(textOf("ref-seg-live") === "Two selected", "live region unchanged");
+  assert(clicksFired === 2, "the no-op click still reached the binding");
+}
+
+// ---- 3. arrows: focus only, selection unchanged -------------------------
+{
+  moveFocus("ref-seg-control-2");
+  element_dispatch(byIdentity("ref-seg-control-2")!, fake_event_key("keydown", "ArrowRight"));
+  assert(focused === "ref-seg-control-3", "ArrowRight moves focus to seg-3");
+  assert(doc.active_element?.data_pagina === "ref-seg-control-3", "DOM focus on seg-3");
+  assert(model === "ref-seg-control-2", "selection unchanged after ArrowRight");
+  assert(announcements === 1, "arrow move is silent");
+  moveFocus("ref-seg-control-1");
+  element_dispatch(byIdentity("ref-seg-control-1")!, fake_event_key("keydown", "ArrowLeft"));
+  assert(focused === "ref-seg-control-3", "ArrowLeft from seg-1 wraps to the last segment");
+  assert(model === "ref-seg-control-2", "selection unchanged after the wrap");
+}
+
+// ---- 4. Space on the focused seg-3: select + announce -------------------
+{
+  element_dispatch(byIdentity("ref-seg-control-3")!, fake_event_key("keydown", "Space"));
+  assert(model === "ref-seg-control-3", "Space selects the focused seg-3");
+  assert(attrOf("ref-seg-control-3", "aria-selected") === "true", "seg-3 aria-selected true");
+  assert(attrOf("ref-seg-control-2", "aria-selected") === "false", "seg-2 aria-selected false");
+  assert(announcements === 2, "second announcement");
+  assert(textOf("ref-seg-live") === "Three selected", "live region reads Three selected");
+}
+
+// ---- 5. Home / End: focus only ------------------------------------------
+{
+  moveFocus("ref-seg-control-3");
+  element_dispatch(byIdentity("ref-seg-control-3")!, fake_event_key("keydown", "Home"));
+  assert(focused === "ref-seg-control-1", "Home moves focus to the first segment");
+  assert(model === "ref-seg-control-3", "selection unchanged after Home");
+  element_dispatch(byIdentity("ref-seg-control-1")!, fake_event_key("keydown", "End"));
+  assert(focused === "ref-seg-control-3", "End moves focus to the last segment");
+  assert(model === "ref-seg-control-3", "selection unchanged after End");
+  assert(announcements === 2, "Home/End are silent");
+}
+
+// ---- 6. Enter on the focused seg-1: select + announce -------------------
+{
+  moveFocus("ref-seg-control-1");
+  element_dispatch(byIdentity("ref-seg-control-1")!, fake_event_key("keydown", "Enter"));
+  assert(model === "ref-seg-control-1", "Enter selects the focused seg-1");
+  assert(announcements === 3, "third announcement");
+  assert(textOf("ref-seg-live") === "One selected", "live region reads One selected");
+}
+
+// ---- 7. replace across the region: focus restoration + scroll anchor ----
+{
+  const mFocus = browser.focus_held(m, "ref-seg-control-2");
+  const r = browser.replace(mFocus, reference.segmented_control(selected_props(props, "ref-seg-control-2")));
+  assert(r !== null, "replace returns the update result");
+  const update: Update = r!;
+  const keys = update.effects.map((e) => pagina.effect_identity(e));
+  assert(keys.length === 2 && keys[0] === "ref-seg-control-2" && keys[1] === "#root", "effects are restore(seg-2) + anchor(#root)");
+  const nextMarkup = pagina.html_view(update.view) ?? "";
+  const nextPlan: MountedLike = {
+    ...m,
+    markup: nextMarkup,
+    bindings: m.identities.map((id) => ({ identity: id, status: "create" })),
+  };
+  execute_mount_plan(doc, "#root", nextPlan, false);
+  for (const e of update.effects) {
+    const key = pagina.effect_identity(e);
+    const target = byIdentity(key);
+    if (target !== undefined) {
+      doc_focus_node(doc, target);
+    }
+  }
+  assert(doc.active_element?.data_pagina === "ref-seg-control-2", "focus restored to the pre-replacement identity");
+  assert(byIdentity("ref-seg-control") !== undefined, "region present after replacement");
+}
+
+// ---- 7b. declared focus movement (Direct) -------------------------------
+{
+  const mFocus = browser.focus_held(m, "ref-seg-control-2");
+  const mMove = browser.focus_target(mFocus, "ref-seg-control-3");
+  const r = browser.replace(mMove, reference.segmented_control(selected_props(props, "ref-seg-control-3")));
+  assert(r !== null, "movement replace returns the update result");
+  const update: Update = r!;
+  const keys = update.effects.map((e) => pagina.effect_identity(e));
+  assert(
+    keys.length === 3 && keys[0] === "ref-seg-control-2" && keys[1] === "ref-seg-control-3" && keys[2] === "#root",
+    "effects are restore + direct + anchor",
+  );
+  const nextMarkup = pagina.html_view(update.view) ?? "";
+  const nextPlan: MountedLike = {
+    ...m,
+    markup: nextMarkup,
+    bindings: m.identities.map((id) => ({ identity: id, status: "create" })),
+  };
+  execute_mount_plan(doc, "#root", nextPlan, false);
+  for (const e of update.effects) {
+    const key = pagina.effect_identity(e);
+    const target = byIdentity(key);
+    if (target !== undefined) {
+      doc_focus_node(doc, target);
+    }
+  }
+  assert(doc.active_element?.data_pagina === "ref-seg-control-3", "focus moved to the declared target identity");
+}
+
+// ---- 8. dispose: subscriptions live before, gone after ------------------
+{
+  const region = resolve_region(doc, "#root");
+  element_clear_children(region);
+  const fresh = browser.mount(web_dom_scope(doc, "#root"), reference.segmented_control(control_props()), reference_theme());
+  assert(fresh !== null, "dispose scenario: mount returns a plan");
+  const fm: Mounted = fresh!;
+  execute_mount_plan(doc, "#root", fm, false);
+  clearSubs();
+  bindSubscriptions();
+  const pre = clicksFired;
+  const seg1 = byIdentity("ref-seg-control-1")!;
+  element_dispatch(seg1, fake_event("click"));
+  assert(clicksFired === pre + 1, "subscription is live before dispose");
+  browser.dispose(fm);
+  clearSubs();
+  const reg = resolve_region(doc, "#root");
+  element_clear_children(reg);
+  element_dispatch(seg1, fake_event("click"));
+  assert(clicksFired === pre + 1, "post-dispose dispatch is a no-op (unsubscribed)");
+  assert(doc_query_all(doc, "[data-pagina]").length === 0, "region cleared after dispose");
+}
+
+console.log("segmented control interaction gate green (scripted sequence; pagina-s3-u4)");
+DRIVER
+
+cat "$SCRATCH/driver.ts" >> "$SCRATCH/main.ts"
+
+echo "check-mount: tsc on the assembled interactive composition"
+rm -rf "$SCRATCH/dist"
+tsc --strict --target ES2020 --lib ES2020,DOM --module ESNext --moduleResolution bundler --skipLibCheck --outDir "$SCRATCH/dist" "$SCRATCH/main.ts"
+
+echo "check-mount: node — the scripted interaction gate (fail-closed)"
+node "$SCRATCH/dist/main.js"
+
+echo "check-mount: green (segmented-control interaction gate; node exit 0)"

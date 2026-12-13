@@ -1,0 +1,2 @@
+# Inherits tiers, roles, gateways, and live overrides from the Hub control plane.
+extends = "shipyard/default:light"

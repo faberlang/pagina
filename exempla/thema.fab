@@ -1,0 +1,73 @@
++++
+term = "theme"
+kind = "concept"
+category = "library"
+locale = "en"
++++
+# pagina/exempla/theme.fab — Stage 2 U1 exempla for the theme/token protocol
+# in src/pagina.fab. Covers every U1 done_when (f) case: a token renders as
+# --chart-axis-muted: #6b7280 under :root; a dotted-path → dashed mapping
+# edge (multi-dot path); a theme missing a required core token rejects
+# (fail-closed — theme_css returns null, no output); an invalid token name
+# rejects; two materially different Theme values (light/dark palettes)
+# resolve against the same tree.
+#
+# fix:<id> markers: none applied in this exempla beyond the kernel's —
+# the theme verbs (theme/token/theme_css) probed collision-free on
+# in-tree radix 0.80.0 (fix:g5 — NONE); fix:codegen001 — the Rust
+# emit-across-imports block persists, the TS lane is the proven lane.
+
+import from "pagina:pagina" pagina
+
+main {
+    # --- light palette: core baseline + the namespaced extension token -----
+    let pagina.Theme lumen ← pagina.theme("lumen", [pagina.token("surface.canvas", "#ffffff"), pagina.token("surface.panel", "#f9fafb"), pagina.token("text.primary", "#111827"), pagina.token("text.muted", "#6b7280"), pagina.token("border.default", "#e5e7eb"), pagina.token("accent.primary", "#2563eb"), pagina.token("state.positive", "#16a34a"), pagina.token("state.caution", "#d97706"), pagina.token("chart.axis.muted", "#6b7280")])
+
+    # --- (f) a token renders as --chart-axis-muted under :root -------------
+    # Multi-dot path (chart.axis.muted) → the dashed custom property
+    # --chart-axis-muted; the :root selected root; author order preserved.
+    let string lumen_css ← pagina.theme_css(lumen) coalesce ""
+    assert lumen_css ≡ ":root { --surface-canvas: #ffffff; --surface-panel: #f9fafb; --text-primary: #111827; --text-muted: #6b7280; --border-default: #e5e7eb; --accent-primary: #2563eb; --state-positive: #16a34a; --state-caution: #d97706; --chart-axis-muted: #6b7280; }\n"
+
+    # --- (f) a dotted-path → dashed mapping edge (deeper dotted path) ------
+    let pagina.Theme alta ← pagina.theme("alta", [pagina.token("surface.canvas", "#ffffff"), pagina.token("surface.panel", "#f9fafb"), pagina.token("text.primary", "#111827"), pagina.token("text.muted", "#6b7280"), pagina.token("border.default", "#e5e7eb"), pagina.token("accent.primary", "#2563eb"), pagina.token("state.positive", "#16a34a"), pagina.token("state.caution", "#d97706"), pagina.token("form.field.invalid", "#dc2626")])
+    let string alta_css ← pagina.theme_css(alta) coalesce ""
+    assert alta_css ≡ ":root { --surface-canvas: #ffffff; --surface-panel: #f9fafb; --text-primary: #111827; --text-muted: #6b7280; --border-default: #e5e7eb; --accent-primary: #2563eb; --state-positive: #16a34a; --state-caution: #d97706; --form-field-invalid: #dc2626; }\n"
+
+    # --- (f) missing required core token rejects (fail-closed) -------------
+    # The core baseline requires state.caution; this theme omits it.
+    let pagina.Theme carens ← pagina.theme("carens", [pagina.token("surface.canvas", "#ffffff"), pagina.token("surface.panel", "#f9fafb"), pagina.token("text.primary", "#111827"), pagina.token("text.muted", "#6b7280"), pagina.token("border.default", "#e5e7eb"), pagina.token("accent.primary", "#2563eb"), pagina.token("state.positive", "#16a34a")])
+    let string ∪ none carens_result ← pagina.theme_css(carens)
+    assert carens_result ≡ null
+
+    # --- (f) invalid token name rejects (fail-closed) ----------------------
+    # A whitespace-containing name fails the lexical predicate.
+    let pagina.Theme mala ← pagina.theme("mala", [pagina.token("surface.canvas", "#ffffff"), pagina.token("surface.panel", "#f9fafb"), pagina.token("text.primary", "#111827"), pagina.token("text.muted", "#6b7280"), pagina.token("border.default", "#e5e7eb"), pagina.token("accent.primary", "#2563eb"), pagina.token("state.positive", "#16a34a"), pagina.token("state.caution", "#d97706"), pagina.token("bad name", "#000000")])
+    let string ∪ none mala_result ← pagina.theme_css(mala)
+    assert mala_result ≡ null
+
+    # --- (S-H1) a token value carrying the style-close sequence rejects ----
+    # No { } ; \n — only the HTML-context end-tag opener — so the structural
+    # predicate alone cannot see it; the style_valid gate on the token layer
+    # must (theme_css output is installed inside a <style> block).
+    let pagina.Theme venefica ← pagina.theme("venefica", [pagina.token("surface.canvas", "#ffffff"), pagina.token("surface.panel", "#f9fafb"), pagina.token("text.primary", "#111827"), pagina.token("text.muted", "#6b7280"), pagina.token("border.default", "#e5e7eb"), pagina.token("accent.primary", "#2563eb"), pagina.token("state.positive", "#16a34a"), pagina.token("state.caution", "#d97706"), pagina.token("evil.value", "red</style><script>alert(1)</script><style>a:b")])
+    let string ∪ none venefica_result ← pagina.theme_css(venefica)
+    assert venefica_result ≡ null
+
+    # --- (S-H1 regression) slash-bearing ordinary values still render ------
+    # A font-shorthand token value keeps its slash — no end-tag opener, so
+    # the value stays valid and renders unchanged.
+    let pagina.Theme legitima ← pagina.theme("legitima", [pagina.token("surface.canvas", "#ffffff"), pagina.token("surface.panel", "#f9fafb"), pagina.token("text.primary", "#111827"), pagina.token("text.muted", "#6b7280"), pagina.token("border.default", "#e5e7eb"), pagina.token("accent.primary", "#2563eb"), pagina.token("state.positive", "#16a34a"), pagina.token("state.caution", "#d97706"), pagina.token("type.body", "12px/1.5 sans-serif")])
+    let string legitima_css ← pagina.theme_css(legitima) coalesce ""
+    assert legitima_css ≡ ":root { --surface-canvas: #ffffff; --surface-panel: #f9fafb; --text-primary: #111827; --text-muted: #6b7280; --border-default: #e5e7eb; --accent-primary: #2563eb; --state-positive: #16a34a; --state-caution: #d97706; --type-body: 12px/1.5 sans-serif; }\n"
+
+    # --- (f) two materially different themes resolve against the same tree --
+    # Dark palette: different values for the same token names (incl. the
+    # namespaced extension token). Same component tree by construction —
+    # themes supply values, not markup (campaign §5); U3 owns the
+    # byte-identical-HTML proof.
+    let pagina.Theme tenebrae ← pagina.theme("tenebrae", [pagina.token("surface.canvas", "#0f172a"), pagina.token("surface.panel", "#1e293b"), pagina.token("text.primary", "#f8fafc"), pagina.token("text.muted", "#94a3b8"), pagina.token("border.default", "#334155"), pagina.token("accent.primary", "#3b82f6"), pagina.token("state.positive", "#22c55e"), pagina.token("state.caution", "#f59e0b"), pagina.token("chart.axis.muted", "#9ca3af")])
+    let string tenebrae_css ← pagina.theme_css(tenebrae) coalesce ""
+    assert tenebrae_css ≡ ":root { --surface-canvas: #0f172a; --surface-panel: #1e293b; --text-primary: #f8fafc; --text-muted: #94a3b8; --border-default: #334155; --accent-primary: #3b82f6; --state-positive: #22c55e; --state-caution: #f59e0b; --chart-axis-muted: #9ca3af; }\n"
+    assert tenebrae_css ≢ lumen_css
+}

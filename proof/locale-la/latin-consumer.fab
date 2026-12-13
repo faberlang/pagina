@@ -1,0 +1,17 @@
++++
+locale = "la"
++++
+
+# Latin consumer of this library. Keywords are Latin.
+# Public members come from locale/la/pack.toml.
+
+importa ex "pagina:pagina" pagina
+
+functio probe() → textus {
+    sit pagina.Visus visus ← pagina.textus_visus("salve")
+    redde pagina.html_visus(visus) vel ""
+}
+
+incipit {
+    nota probe()
+}

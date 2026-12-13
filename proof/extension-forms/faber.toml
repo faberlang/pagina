@@ -1,0 +1,17 @@
+[package]
+name = "formslib"
+version = "0.0.0"
+edition = "2026"
+
+[library]
+provider = "formslib"
+
+[paths]
+source = "src"
+
+[build]
+kind = "lib"
+targets = ["ts"]
+
+[reader]
+locale = "en"

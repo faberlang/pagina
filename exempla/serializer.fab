@@ -1,0 +1,147 @@
++++
+term = "serializer"
+kind = "keyword"
+category = "library"
+locale = "en"
++++
+
+# pagina/exempla/serializer.fab — Stage 1 U3 exempla for the deterministic
+# HTML + CSS serializers and the fail-closed boundary in src/pagina.fab.
+# Covers every case from U3 done_when (g): text/attribute/identity escaping
+# with special characters; void emission (br, img); svg xmlns; fragment
+# no-wrapper; data-pagina emission; fail-closed rejection (invalid input never
+# emits markup — the serializer returns null); CSS emission; plus an
+# empirical determinism assert (identical input → identical bytes).
+#
+# The HTML renderer verb is pagina.html_view (G5 workaround spelling — see
+# the pagina.fab module header); css is the exact policy (b) verb.
+
+import from "pagina:pagina" pagina
+
+main {
+    # --- (g) text escaping: & < > escaped; quotes pass through (text set) --
+    # Double-quote via ascii `'"'` in a § hole — do not write \" (TS emit
+    # double-escapes that payload; see pagina.fab escape notes).
+    let string text_esc ← pagina.html_view(pagina.text_view("a&b<c>d§e'f"('"'))) coalesce ""
+    assert text_esc ≡ "a&amp;b&lt;c&gt;d§e'f"('"')
+
+    # --- (g) attribute escaping: & < > " escaped; ' is literal (double-quote delimiters) ----
+    let string attr_esc ← pagina.html_view(pagina.element_full(
+        null,
+        pagina.html_space(),
+        "div",
+        [ pagina.Attribute { name = "title", value = "a&b<c>d§e'f"('"') } ],
+        [],
+        []
+    )) coalesce ""
+    assert attr_esc ≡ «<div title="a&amp;b&lt;c&gt;d&quot;e'f"></div>»
+
+    # --- (g) identity escaping: value flows through the SAME attr escape ----
+    let string id_esc ← pagina.html_view(pagina.element_full(
+        pagina.new_identity("a'b§c&"('"')),
+        pagina.html_space(),
+        "div",
+        [],
+        [],
+        []
+    )) coalesce ""
+    assert id_esc ≡ «<div data-pagina="a'b&quot;c&amp;"></div>»
+
+    # --- (b) data-pagina emission per policy (d) — the spike baseline form ---
+    let string id_plain ← pagina.html_view(pagina.element_full(
+        pagina.new_identity("contator-app"),
+        pagina.html_space(),
+        "div",
+        [],
+        [],
+        [ pagina.text_view("contator") ]
+    )) coalesce ""
+    assert id_plain ≡ «<div data-pagina="contator-app">contator</div>»
+
+    # --- (b) HTML void emission: no closing tag (void set from valida) ----
+    let string br_out ← pagina.html_view(pagina.element_view(pagina.html_space(), "br", [])) coalesce ""
+    assert br_out ≡ "<br>"
+    let string img_out ← pagina.html_view(pagina.element_view(pagina.html_space(), "img", [])) coalesce ""
+    assert img_out ≡ "<img>"
+    let string nonvoid_out ← pagina.html_view(pagina.element_view(pagina.html_space(), "div", [])) coalesce ""
+    assert nonvoid_out ≡ "<div></div>"
+
+    # --- (b) svg xmlns on svg-namespace elements (spike baseline) ----------
+    let string svg_out ← pagina.html_view(pagina.element_view(pagina.svg_space(), "svg", [
+        pagina.element_view(pagina.svg_space(), "circle", [])
+    ])) coalesce ""
+    assert svg_out ≡ «<svg xmlns="http://www.w3.org/2000/svg"><circle xmlns="http://www.w3.org/2000/svg"></circle></svg>»
+
+    # --- (b) Fragment emits no wrapper (campaign §2) ---------------------
+    let string frag_out ← pagina.html_view(pagina.fragment_view([
+        pagina.text_view("a"),
+        pagina.text_view("b")
+    ])) coalesce ""
+    assert frag_out ≡ "ab"
+
+    # --- (f) fail-closed rejection: invalid input NEVER emits markup ------
+    # Mechanism (documented in pagina.fab): the serializer returns null (no
+    # output at all) when any U2 lexical/namespace/void check fails — never
+    # partial markup.
+    # Void element carrying children is an impossible structure.
+    let string ∪ none bad_void ← pagina.html_view(pagina.element_view(pagina.html_space(), "br", [ pagina.text_view("x") ]))
+    assert bad_void ≡ null
+    # Markup delimiter in a tag name fails the lexical tag predicate.
+    let string ∪ none bad_tag ← pagina.html_view(pagina.element_view(pagina.html_space(), "di<v", []))
+    assert bad_tag ≡ null
+    # SVG-only name under the html context is namespace misuse.
+    let string ∪ none bad_ns ← pagina.html_view(pagina.element_view(pagina.html_space(), "circle", []))
+    assert bad_ns ≡ null
+    # '=' in an attribute name fails the lexical attribute predicate.
+    let string ∪ none bad_attr ← pagina.html_view(pagina.element_full(
+        null,
+        pagina.html_space(),
+        "div",
+        [ pagina.Attribute { name = "a=b", value = "x" } ],
+        [],
+        []
+    ))
+    assert bad_attr ≡ null
+    # A nested invalid element rejects the WHOLE tree — no partial output.
+    let string ∪ none bad_nested ← pagina.html_view(pagina.fragment_view([
+        pagina.text_view("ok"),
+        pagina.element_view(pagina.html_space(), "img", [ pagina.text_view("nope") ])
+    ]))
+    assert bad_nested ≡ null
+
+    # --- (g) CSS emission: deterministic, author order preserved ----------
+    let pagina.Style style ← pagina.Style {
+        rules = [
+            pagina.Rule {
+                selector = "[data-pagina='contator-app']",
+                declarations = [
+                    pagina.Declaration { name = "display", value = "grid" },
+                    pagina.Declaration { name = "gap", value = "0.5rem" }
+                ]
+            },
+            pagina.Rule {
+                selector = "x-metric",
+                declarations = [
+                    pagina.Declaration { name = "color", value = "var(--chart-axis-muted)" }
+                ]
+            }
+        ]
+    }
+    let string css_out ← pagina.css(style)
+    assert css_out ≡ "[data-pagina='contator-app'] { display: grid; gap: 0.5rem; }\nx-metric { color: var(--chart-axis-muted); }\n"
+
+    # --- (f) determinism: identical input → identical bytes ---------------
+    let string css_b ← pagina.css(style)
+    assert css_b ≡ css_out
+    let string ∪ none det_arbor ← pagina.html_view(pagina.element_view(pagina.html_space(), "x-metric", [
+        pagina.text_view("value"),
+        pagina.element_view(pagina.html_space(), "x-bar", [ pagina.text_view("fill") ])
+    ]))
+    let string ∪ none det_b ← pagina.html_view(pagina.element_view(pagina.html_space(), "x-metric", [
+        pagina.text_view("value"),
+        pagina.element_view(pagina.html_space(), "x-bar", [ pagina.text_view("fill") ])
+    ]))
+    assert det_b ≡ det_arbor
+
+    print "serializer exempla ready"
+}

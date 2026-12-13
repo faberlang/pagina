@@ -1,0 +1,22 @@
+# pagina/src/web.fab — pagina:web — the WebController annotation contract
+# (English-first).
+#
+# SOURCE: faber-web/src/web.fab (la) converted to the English-first surface
+# (web-to-pagina-consumer-migration U1, web-mig-u1-pagina-web-annotation;
+# DELIVERY.md §U1). This is the browser-app packaging entry contract:
+# faber product packaging discovers + verifies controller fns through the
+# `WebController` annotation (controllers.rs `discover_controllers`). Only
+# the annotation is carried here — `Mount`/`mount`/`selector_of` are
+# superseded by the `pagina:browser.mount` lifecycle (DELIVERY §4; no
+# consumer uses them). The `@ annotation { target = fn }` keyword surface is
+# the en form (`faber check --locale en`; the annotation-contract word is
+# locale-mapped like `functio → fn`, not a hard parser keyword).
+# Import-free (the G4-safe flat shape).
+#
+# Keyword surface (en): genus→class, textus→string, functio→fn.
+
+@ public
+@ annotation { target = fn }
+class WebController {
+    mut string selector
+}

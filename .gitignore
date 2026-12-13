@@ -1,0 +1,5 @@
+# Stage 1 U6 harness outputs (determinism evidence lands under build/).
+build/
+
+# Browser app build output.
+apps/*/dist/

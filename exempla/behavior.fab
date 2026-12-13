@@ -1,0 +1,72 @@
++++
+term = "behavior"
+kind = "concept"
+category = "library"
+locale = "en"
++++
+
+# pagina/exempla/behavior.fab — Stage 3 U1 exempla for the behavior carriers
+# in src/pagina.fab. Covers every U1 done_when (e) case: event-name
+# construction; every effect variant; an update result carrying a view +
+# effects; pure-carrier composition; the no-closure property (carriers are
+# plain values — construct, combine, read fields, render; no behavior
+# smuggled in).
+#
+# The carrier shapes match behavior-design §1/§3.2: EventName (typed event
+# name), Effect (the three declarative host effects — focus restoration,
+# focus movement, scroll anchoring — keyed by stable identity), Update
+# (the update result carrying the next view + effects).
+#
+# PARTIAL (CTO Q2 bar, compile-level): carrier construction + composition
+# are fully proven here (radix check + the TS lane + the runtime gate). The
+# BEHAVIORAL EXECUTION of the effects (mount/replace/dispose, hydration,
+# host effect execution) is deferred to U2 (browser mount) + U3 (the
+# segmented-interactive proof). No f64 arithmetic in the carriers — no f64
+# oracle pins apply.
+#
+# fix:<id> markers: none applied beyond the kernel's — the carrier verbs +
+# variant names probed collision-free on in-tree radix 0.80.0 (fix:g5 —
+# NONE); fix:codegen001 — the Rust emit-across-imports block persists, the
+# TS lane is the proven lane.
+
+import from "pagina:pagina" pagina
+
+main {
+    # --- event-name construction (the typed event value) -------------------
+    let pagina.EventName event ← pagina.event_name("segment-select")
+    assert event.name ≡ "segment-select"
+
+    # --- every effect variant (declarative host effects keyed by identity)
+    # Focus restoration — restore focus to the pre-replacement focused node.
+    let pagina.Effect restore ← pagina.restore("pagina-seg-2")
+    assert pagina.effect_identity(restore) ≡ "pagina-seg-2"
+    # Focus movement — to a declared target identity.
+    let pagina.Effect move ← pagina.direct("pagina-seg-3")
+    assert pagina.effect_identity(move) ≡ "pagina-seg-3"
+    # Scroll anchoring — scroll-preservation intent for the region.
+    let pagina.Effect anchor ← pagina.anchor("pagina-control")
+    assert pagina.effect_identity(anchor) ≡ "pagina-control"
+
+    # --- an update result carrying a view + effects ------------------------
+    let pagina.View tree ← pagina.element_view(
+        pagina.html_space(),
+        "div",
+        [ pagina.text_view("segment") ]
+    )
+    let pagina.Update update ← pagina.update(tree, [restore, move, anchor])
+    assert update.effects.length() ≡ 3
+    let string rendered ← pagina.html_view(update.view) coalesce ""
+    assert rendered ≡ "<div>segment</div>"
+
+    # --- pure-carrier composition: combine effects into an update result ---
+    let pagina.Update combined ← pagina.update(tree, [anchor, restore])
+    assert combined.effects.length() ≡ 2
+
+    # --- the no-closure property: carriers are plain values ---------------
+    # Construct, combine, read fields, render — every carrier is a plain
+    # value (no function/closure field exists anywhere in the three shapes).
+    let pagina.EventName another ← pagina.event_name("pointer-down")
+    assert another.name ≢ event.name
+    let string rendered_combined ← pagina.html_view(combined.view) coalesce ""
+    assert rendered_combined ≡ "<div>segment</div>"
+}
