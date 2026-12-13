@@ -247,7 +247,7 @@ fn marked(string identity, string tag_name, list<Attribute> attributes, list<Vie
 fn escape(string s, bool in_attribute) → string {
     mut string accum ← ""
     mut int i ← 0
-    while i ≺ s.length() {
+    for ∞ while i ≺ s.length() {
         let string c ← s.slice(i, i + 1) ⊥ ""
         # Sequential independent ifs (NOT an elif chain): the TS emitter
         # compiles elif chains whose bodies are single-statement assignments
@@ -537,7 +537,7 @@ fn core_tokens() → list<string> {
 fn token_property_name(string name) → string {
     mut string accum ← "--"
     mut int i ← 0
-    while i ≺ name.length() {
+    for ∞ while i ≺ name.length() {
         let string c ← name.slice(i, i + 1) ⊥ ""
         if c ≡ "." {
             accum ← accum + "-"
@@ -598,12 +598,12 @@ fn theme_style(Theme theme) → Style ∪ none {
     if ¬ theme_has_core_tokens(theme) then return null
     mut list<Declaration> declarations ← empty
     mut int i ← 0
-    while i ≺ theme.tokens.length() {
+    for ∞ while i ≺ theme.tokens.length() {
         let Token token ← theme.tokens[i]
         if ¬ token_name_valid(token.name) then return null
         mut bool duplicate ← false
         mut int j ← 0
-        while j ≺ i {
+        for ∞ while j ≺ i {
             let Token prior ← theme.tokens[j]
             if prior.name ≡ token.name {
                 if prior.value ≢ token.value then return null
@@ -702,11 +702,11 @@ fn order(string identity, list<string> depends) → Order {
 fn deduplicated_bundles(list<Bundle> bundles) → list<Bundle> ∪ none {
     mut list<Bundle> unique ← empty
     mut int i ← 0
-    while i ≺ bundles.length() {
+    for ∞ while i ≺ bundles.length() {
         let Bundle bundle ← bundles[i]
         mut bool duplicate ← false
         mut int j ← 0
-        while j ≺ i {
+        for ∞ while j ≺ i {
             let Bundle prior ← bundles[j]
             if prior.identity ≡ bundle.identity {
                 if css(prior.style) ≢ css(bundle.style) then return null
@@ -737,11 +737,11 @@ fn in_list(list<string> collection, string name) → bool {
 @ public
 fn dependencies_met(list<Order> orders, string identity, list<string> placed) → bool {
     mut int i ← 0
-    while i ≺ orders.length() {
+    for ∞ while i ≺ orders.length() {
         let Order order ← orders[i]
         if order.identity ≡ identity {
             mut int j ← 0
-            while j ≺ order.depends.length() {
+            for ∞ while j ≺ order.depends.length() {
                 if ¬ in_list(placed, order.depends[j]) then return false
                 j ← j + 1
             }
@@ -761,10 +761,10 @@ fn dependencies_met(list<Order> orders, string identity, list<string> placed) �
 fn topological_order(list<Order> orders, list<string> identities) → list<string> ∪ none {
     mut list<string> ordered ← empty
     mut list<string> remaining ← copy identities
-    while remaining.length() ≻ 0 {
+    for ∞ while remaining.length() ≻ 0 {
         mut list<string> ready ← empty
         mut int i ← 0
-        while i ≺ remaining.length() {
+        for ∞ while i ≺ remaining.length() {
             if dependencies_met(orders, remaining[i], ordered) {
                 ready.append(remaining[i])
             }
@@ -776,7 +776,7 @@ fn topological_order(list<Order> orders, list<string> identities) → list<strin
         ordered.append(chosen)
         mut list<string> next ← empty
         mut int j ← 0
-        while j ≺ remaining.length() {
+        for ∞ while j ≺ remaining.length() {
             if remaining[j] ≢ chosen {
                 next.append(remaining[j])
             }
@@ -795,7 +795,7 @@ fn topological_order(list<Order> orders, list<string> identities) → list<strin
 @ public
 fn unclean_style_text(string text) → bool {
     mut int i ← 0
-    while i ≺ text.length() {
+    for ∞ while i ≺ text.length() {
         # In bounds, so the default is unreachable; `{` keeps a failed slice
         # fail-closed (reported unclean).
         let string c ← text.slice(i, i + 1) ⊥ "{"
@@ -865,7 +865,7 @@ fn assemble(Theme theme, Style ∪ none reset, list<Bundle> components, list<Ord
     let list<Bundle> empty_components ← empty
     let list<Bundle> final_components ← unique_components coalesce empty_components
     mut int ci ← 0
-    while ci ≺ final_components.length() {
+    for ∞ while ci ≺ final_components.length() {
         if ¬ style_valid(final_components[ci].style) then return null
         ci ← ci + 1
     }
@@ -877,13 +877,13 @@ fn assemble(Theme theme, Style ∪ none reset, list<Bundle> components, list<Ord
     let list<Bundle> empty_bundles ← empty
     let list<Bundle> final_bundles ← unique_bundles coalesce empty_bundles
     mut int li ← 0
-    while li ≺ final_bundles.length() {
+    for ∞ while li ≺ final_bundles.length() {
         if ¬ style_valid(final_bundles[li].style) then return null
         li ← li + 1
     }
     mut list<string> identities ← empty
     mut int m ← 0
-    while m ≺ final_bundles.length() {
+    for ∞ while m ≺ final_bundles.length() {
         identities.append(final_bundles[m].identity)
         m ← m + 1
     }
@@ -908,14 +908,14 @@ fn assemble(Theme theme, Style ∪ none reset, list<Bundle> components, list<Ord
         rules.append(rule)
     }
     mut int idx ← 0
-    while idx ≺ final_components.length() {
+    for ∞ while idx ≺ final_components.length() {
         for from final_components[idx].style.rules let rule {
             rules.append(rule)
         }
         idx ← idx + 1
     }
     mut int ord ← 0
-    while ord ≺ libraries.length() {
+    for ∞ while ord ≺ libraries.length() {
         let Style ∪ none style ← bundle_for(libraries[ord], final_bundles)
         if style ⊨ none then return null
         for from style!rules let rule {

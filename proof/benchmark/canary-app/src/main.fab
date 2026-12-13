@@ -177,7 +177,7 @@ fn segment_order() → list<string> {
 fn identity_index(string identity) → int {
     let list<string> ordines ← segment_order()
     mut int i ← 0
-    while i ≺ ordines.length() {
+    for ∞ while i ≺ ordines.length() {
         if ordines[i] ≡ identity {
             return i
         }
@@ -190,10 +190,10 @@ fn wrapped_identity(int index) → string {
     let list<string> ordines ← segment_order()
     let int longitudo ← ordines.length()
     mut int i ← index
-    while i ≺ 0 {
+    for ∞ while i ≺ 0 {
         i ← i + longitudo
     }
-    while i ≥ longitudo {
+    for ∞ while i ≥ longitudo {
         i ← i - longitudo
     }
     return ordines[i]
@@ -203,7 +203,7 @@ fn wrapped_identity(int index) → string {
 # assert: the extension bundle's selector appears before the forms bundle's).
 fn index_in(string text, string fragment) → int {
     mut int i ← 0
-    while not (i + fragment.length() ≻ text.length()) {
+    for ∞ while not (i + fragment.length() ≻ text.length()) {
         if (text.slice(i, i + fragment.length()) ⊥ "") ≡ fragment {
             return i
         }

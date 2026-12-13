@@ -390,7 +390,7 @@ fn table_props(string name, string caption, list<string> headers, list<TableRow>
 fn table_header_cells(string name, list<string> headers) → list<pagina.View> {
     mut list<pagina.View> cells ← empty
     mut int i ← 0
-    while i ≺ headers.length() {
+    for ∞ while i ≺ headers.length() {
         cells.append(pagina.element_full(
             pagina.new_identity("ref-table-" + name + "-header-" + "§"(i)),
             pagina.html_space(),
@@ -409,7 +409,7 @@ fn table_header_cells(string name, list<string> headers) → list<pagina.View> {
 fn table_body_cells(string name, int row, list<string> cells) → list<pagina.View> {
     mut list<pagina.View> tds ← empty
     mut int i ← 0
-    while i ≺ cells.length() {
+    for ∞ while i ≺ cells.length() {
         tds.append(pagina.element_full(
             pagina.new_identity("ref-table-" + name + "-cell-" + "§"(row) + "-" + "§"(i)),
             pagina.html_space(),
@@ -444,7 +444,7 @@ fn table(TableProps props) → pagina.View {
     ))
     mut list<pagina.View> body_rows ← empty
     mut int r ← 0
-    while r ≺ props.rows.length() {
+    for ∞ while r ≺ props.rows.length() {
         let TableRow row ← props.rows[r]
         body_rows.append(pagina.element_view(
             pagina.html_space(),
@@ -533,7 +533,7 @@ fn segmented_live_region() → pagina.View {
 fn segmented_options(SegmentedProps props) → list<pagina.View> {
     mut list<pagina.View> options ← empty
     mut int i ← 1
-    while i ≼ props.options.length() {
+    for ∞ while i ≼ props.options.length() {
         let string identity ← "ref-seg-" + props.name + "-" + "§"(i)
         let string option ← props.options[i - 1]
         let bool selected ← identity ≡ props.selected

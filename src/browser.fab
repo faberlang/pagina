@@ -140,7 +140,7 @@ fn identity_marker() → string {
 fn unescape(string text) → string {
     mut string accum ← ""
     mut int i ← 0
-    while i ≺ text.length() {
+    for ∞ while i ≺ text.length() {
         mut string fragment ← text.slice(i, i + 1) ⊥ ""
         mut int step ← 1
         if ¬ (i + 6 ≻ text.length()) and (text.slice(i, i + 6) ⊥ "") ≡ "&quot;" {
@@ -173,12 +173,12 @@ fn unescape(string text) → string {
 fn parse_identities(string text) → list<string> {
     mut list<string> identities ← empty
     mut int i ← 0
-    while i ≺ text.length() {
+    for ∞ while i ≺ text.length() {
         if ¬ (i + 12 ≻ text.length()) and (text.slice(i, i + 12) ⊥ "") ≡ identity_marker() {
             mut string raw ← ""
             mut int j ← i + 12
             mut bool terminated ← false
-            while j ≺ text.length() and ¬ terminated {
+            for ∞ while j ≺ text.length() and ¬ terminated {
                 let string ch ← text.slice(j, j + 1) ⊥ ""
                 if ch ≡ "§"('"') {
                     terminated ← true
@@ -208,12 +208,12 @@ fn parse_identities(string text) → list<string> {
 @ public
 fn element_tag(string text, string identity) → string ∪ none {
     mut int i ← 0
-    while i ≺ text.length() {
+    for ∞ while i ≺ text.length() {
         if ¬ (i + 12 ≻ text.length()) and (text.slice(i, i + 12) ⊥ "") ≡ identity_marker() {
             mut string raw ← ""
             mut int j ← i + 12
             mut bool terminated ← false
-            while j ≺ text.length() and ¬ terminated {
+            for ∞ while j ≺ text.length() and ¬ terminated {
                 let string ch ← text.slice(j, j + 1) ⊥ ""
                 if ch ≡ "§"('"') {
                     terminated ← true
@@ -226,7 +226,7 @@ fn element_tag(string text, string identity) → string ∪ none {
             if terminated and unescape(raw) ≡ identity {
                 mut int a ← i
                 mut bool found ← false
-                while a ≻ 0 and ¬ found {
+                for ∞ while a ≻ 0 and ¬ found {
                     let string ch ← text.slice(a - 1, a) ⊥ ""
                     if ch ≡ "<" {
                         found ← true
@@ -237,7 +237,7 @@ fn element_tag(string text, string identity) → string ∪ none {
                 }
                 mut int b ← j
                 mut bool closed ← false
-                while b ≺ text.length() and ¬ closed {
+                for ∞ while b ≺ text.length() and ¬ closed {
                     let string ch ← text.slice(b, b + 1) ⊥ ""
                     if ch ≡ ">" {
                         closed ← true
@@ -273,7 +273,7 @@ fn tag_name(string tag) → string {
     mut string result ← ""
     mut int i ← 1
     mut bool finished ← false
-    while i ≺ tag.length() and ¬ finished {
+    for ∞ while i ≺ tag.length() and ¬ finished {
         let string ch ← tag.slice(i, i + 1) ⊥ ""
         if ch ≡ " " or ch ≡ ">" {
             finished ← true
@@ -291,7 +291,7 @@ fn tag_name(string tag) → string {
 fn count_occurrences(list<string> collection, string name) → int {
     mut int count_occurrences ← 0
     mut int i ← 0
-    while i ≺ collection.length() {
+    for ∞ while i ≺ collection.length() {
         if collection[i] ≡ name {
             count_occurrences ← count_occurrences + 1
         }
@@ -305,7 +305,7 @@ fn count_occurrences(list<string> collection, string name) → int {
 fn duplicate_identities(list<string> collection) → list<string> {
     mut list<string> duplicates ← empty
     mut int i ← 0
-    while i ≺ collection.length() {
+    for ∞ while i ≺ collection.length() {
         let string identity ← collection[i]
         if count_occurrences(collection, identity) ≻ 1 and ¬ duplicates.contains(identity) {
             duplicates.append(identity)
@@ -330,7 +330,7 @@ fn identities_from_nodes(list<dom.DomNode> ∪ none nodes) → list<string> {
     mut list<string> result ← empty
     if nodes ⊭ none {
         mut int i ← 0
-        while i ≺ nodes.length() {
+        for ∞ while i ≺ nodes.length() {
             result.append(nodes[i].identity)
             i ← i + 1
         }
@@ -343,7 +343,7 @@ fn tags_from_nodes(list<dom.DomNode> ∪ none nodes) → list<string> {
     mut list<string> result ← empty
     if nodes ⊭ none {
         mut int i ← 0
-        while i ≺ nodes.length() {
+        for ∞ while i ≺ nodes.length() {
             result.append(nodes[i].tag)
             i ← i + 1
         }
@@ -356,7 +356,7 @@ fn tags_from_nodes(list<dom.DomNode> ∪ none nodes) → list<string> {
 @ public
 fn tag_at(string identity, list<string> identities, list<string> tags) → string {
     mut int i ← 0
-    while i ≺ identities.length() {
+    for ∞ while i ≺ identities.length() {
         if identities[i] ≡ identity {
             return tags[i]
         }
@@ -420,18 +420,18 @@ fn hydration_diagnostics(
     mut list<string> diagnostics ← empty
     let list<string> duplicate_view ← duplicate_identities(view_identities)
     mut int di ← 0
-    while di ≺ duplicate_view.length() {
+    for ∞ while di ≺ duplicate_view.length() {
         diagnostics.append("duplicate:" + duplicate_view[di])
         di ← di + 1
     }
     let list<string> duplicate_present ← duplicate_identities(present_identities)
     mut int dj ← 0
-    while dj ≺ duplicate_present.length() {
+    for ∞ while dj ≺ duplicate_present.length() {
         diagnostics.append("duplicate:" + duplicate_present[dj])
         dj ← dj + 1
     }
     mut int ek ← 0
-    while ek ≺ present_identities.length() {
+    for ∞ while ek ≺ present_identities.length() {
         let string identity ← present_identities[ek]
         if ¬ view_identities.contains(identity) {
             diagnostics.append("foreign:" + identity)
@@ -439,7 +439,7 @@ fn hydration_diagnostics(
         ek ← ek + 1
     }
     mut int mi ← 0
-    while mi ≺ view_identities.length() {
+    for ∞ while mi ≺ view_identities.length() {
         let string identity ← view_identities[mi]
         if count_occurrences(present_identities, identity) ≡ 1 and count_occurrences(view_identities, identity) ≡ 1 {
             let string tag_view ← tag_name(element_tag(markup, identity) coalesce "")
@@ -494,7 +494,7 @@ fn mount(dom.Scope scope, pagina.View view, pagina.Theme theme) → Mounted ∪ 
     # Binding plan: per View identity in order (binding_status decides).
     mut list<Binding> bindings ← empty
     mut int li ← 0
-    while li ≺ view_identities.length() {
+    for ∞ while li ≺ view_identities.length() {
         let string status ← binding_status(view_identities[li], view_identities, present_identities, markup, present_tags)
         bindings.append(binding(view_identities[li], status))
         li ← li + 1
@@ -505,7 +505,7 @@ fn mount(dom.Scope scope, pagina.View view, pagina.Theme theme) → Mounted ∪ 
     # host binds a pagina:dom on(node, "pagina:binding") per descriptor.
     mut list<EventSubscription> subscriptions ← empty
     mut int sub ← 0
-    while sub ≺ view_identities.length() {
+    for ∞ while sub ≺ view_identities.length() {
         subscriptions.append(event_subscription(view_identities[sub], "pagina:binding"))
         sub ← sub + 1
     }

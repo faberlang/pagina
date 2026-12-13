@@ -88,7 +88,7 @@ fn valid_tag_name(string name) → bool {
     # the covering form a future need would admit; the explicit loop stays
     # until then.
     mut int i ← 1
-    while i ≺ name.length() {
+    for ∞ while i ≺ name.length() {
         let string ch ← name.slice(i, i + 1) ⊥ " "
         if ¬ tag_chars.contains(ch) then return false
         i ← i + 1
@@ -109,7 +109,7 @@ fn valid_attribute_name(string name) → bool {
     # the list<T>-receiver all/any surface; stays until a text-family twin
     # is admitted.
     mut int i ← 0
-    while i ≺ name.length() {
+    for ∞ while i ≺ name.length() {
         let string ch ← name.slice(i, i + 1) ⊥ " "
         if ¬ attr_chars.contains(ch) then return false
         i ← i + 1
