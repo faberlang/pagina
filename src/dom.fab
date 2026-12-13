@@ -184,6 +184,12 @@ type ActionHandler = (pagina.Action) capture → void
 type HashHandler = (string) capture → void
 
 @ public
+type ScrollHandler = () capture → void
+
+@ public
+type ElementHandler = (Element) capture → void
+
+@ public
 fn scope(string selector) → Scope {
     return Scope { selector = selector }
 }
@@ -433,6 +439,98 @@ fn location_hash() → string {
 # webDomOnHash.
 @ public
 fn on_hash(HashHandler handler) → Subscription {
+    print handler
+    return Subscription { id = 0 }
+}
+
+# Read an attribute value, or "" when absent. Runtime binding: webDomAttrGet.
+@ public
+fn attr_get(Element element, string name) → string {
+    print element
+    print name
+    return ""
+}
+
+# Read element.textContent, or "" when absent. Runtime binding: webDomTextGet.
+@ public
+fn text_get(Element element) → string {
+    print element
+    return ""
+}
+
+# Set a CSS property or custom property on element.style. Runtime binding:
+# webDomStyleSet.
+@ public
+fn style_set(Element element, string property, string value) → void {
+    print element
+    print property
+    print value
+}
+
+# Return document.documentElement. Runtime binding: webDomDocumentElement.
+@ public
+fn document_element() → Element {
+    return Element { selector = "html" }
+}
+
+# Return document.body. Runtime binding: webDomBody.
+@ public
+fn body() → Element {
+    return Element { selector = "body" }
+}
+
+# Return element.parentElement, or null when detached. Runtime binding:
+# webDomParentElement.
+@ public
+fn parent_element(Element element) → Element ∪ none {
+    print element
+    return null
+}
+
+# Query all matching descendants under an Element. Runtime binding:
+# webDomQueryAllIn.
+@ public
+fn query_all_in(Element element, string selector) → list<Element> {
+    print element
+    print selector
+    return []
+}
+
+# Return element.getBoundingClientRect().top. Runtime binding: webDomRectTop.
+@ public
+fn rect_top(Element element) → f64 {
+    print element
+    return 0.0
+}
+
+# Return window.innerHeight as f64. Runtime binding: webDomViewportHeight.
+@ public
+fn viewport_height() → f64 {
+    return 0.0
+}
+
+# Return window.matchMedia("(prefers-reduced-motion: reduce)").matches.
+# Runtime binding: webDomPrefersReducedMotion.
+@ public
+fn prefers_reduced_motion() → bool {
+    return false
+}
+
+# Passive window scroll listener. Runtime binding: webDomOnScroll.
+@ public
+fn on_scroll(ScrollHandler handler) → Subscription {
+    print handler
+    return Subscription { id = 0 }
+}
+
+# Observe element intersection with the viewport. When once is true, stops
+# observing after the first intersection. Runtime binding: webDomOnIntersect.
+@ public
+fn on_intersect(Element element, f64 threshold, string root_margin, bool once, ElementHandler handler) → Subscription {
+    print element
+    print threshold
+    print root_margin
+    print once
     print handler
     return Subscription { id = 0 }
 }

@@ -194,6 +194,66 @@ symbol = "webDomOnHash"
 opener = "HashHandler"
 result = "Subscription"
 
+[functions."pagina:dom.attr_get"]
+symbol = "webDomAttrGet"
+opener = "Element, string"
+result = "string"
+
+[functions."pagina:dom.text_get"]
+symbol = "webDomTextGet"
+opener = "Element"
+result = "string"
+
+[functions."pagina:dom.style_set"]
+symbol = "webDomStyleSet"
+opener = "Element, string, string"
+result = "void"
+
+[functions."pagina:dom.document_element"]
+symbol = "webDomDocumentElement"
+opener = ""
+result = "Element"
+
+[functions."pagina:dom.body"]
+symbol = "webDomBody"
+opener = ""
+result = "Element"
+
+[functions."pagina:dom.parent_element"]
+symbol = "webDomParentElement"
+opener = "Element"
+result = "Element"
+
+[functions."pagina:dom.query_all_in"]
+symbol = "webDomQueryAllIn"
+opener = "Element, string"
+result = "list<Element>"
+
+[functions."pagina:dom.rect_top"]
+symbol = "webDomRectTop"
+opener = "Element"
+result = "f64"
+
+[functions."pagina:dom.viewport_height"]
+symbol = "webDomViewportHeight"
+opener = ""
+result = "f64"
+
+[functions."pagina:dom.prefers_reduced_motion"]
+symbol = "webDomPrefersReducedMotion"
+opener = ""
+result = "bool"
+
+[functions."pagina:dom.on_scroll"]
+symbol = "webDomOnScroll"
+opener = "ScrollHandler"
+result = "Subscription"
+
+[functions."pagina:dom.on_intersect"]
+symbol = "webDomOnIntersect"
+opener = "Element, f64, string, bool, ElementHandler"
+result = "Subscription"
+
 [functions."pagina:canvas2d.canvas2d_context"]
 symbol = "webCanvas2dContext"
 opener = "Element"
