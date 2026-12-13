@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <link rel="icon" href="data:," />
+  <title>Pagina Wasm Counter</title>
+  <style>
+    body { font-family: system-ui, sans-serif; display: grid; place-items: center; min-height: 100vh; margin: 0; }
+    main { display: flex; flex-direction: column; align-items: center; gap: 1rem; }
+    .count { font-size: 3rem; font-weight: 700; margin: 0; }
+    .controls { display: flex; gap: 0.5rem; }
+    button { font-size: 1rem; padding: 0.5rem 1rem; cursor: pointer; }
+  </style>
+</head>
+<body>
+  <main>
+    <p class="count"></p>
+    <div class="controls">
+      <button type="button" data-pagina="dec">−</button>
+      <button type="button" data-pagina="reset">Reset</button>
+      <button type="button" data-pagina="inc">+</button>
+    </div>
+  </main>
+  <script type="module">
+    import { bootWasmApp } from "./wasm-dom.mjs";
+    await bootWasmApp("./counter.wasm");
+  </script>
+</body>
+</html>
