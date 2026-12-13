@@ -1,5 +1,5 @@
 // Zero-dependency plain-JS browser host shim for Faber WebAssembly modules
-// speaking the `call 'runtime:*'` / `@ answer` protocol.
+// speaking the `call '@faberlang/pagina:*'` / `@ answer` protocol.
 //
 // No TypeScript, no build step, no bundler required.
 
@@ -143,75 +143,75 @@ export function createBrowserRoutes(root, answer, { win = globalThis.window, fet
 
   return {
     // --- DOM queries ---
-    "runtime:dom_document_element": () => registerNode(doc?.documentElement ?? null),
-    "runtime:dom_body": () => registerNode(doc?.body ?? null),
-    "runtime:dom_query": (selector) => registerNode(root?.querySelector?.(String(selector ?? "")) ?? null),
-    "runtime:dom_query_in": ([parentTarget, selector]) => {
+    "@faberlang/pagina:dom_document_element": () => registerNode(doc?.documentElement ?? null),
+    "@faberlang/pagina:dom_body": () => registerNode(doc?.body ?? null),
+    "@faberlang/pagina:dom_query": (selector) => registerNode(root?.querySelector?.(String(selector ?? "")) ?? null),
+    "@faberlang/pagina:dom_query_in": ([parentTarget, selector]) => {
       const parent = resolveTarget(parentTarget);
       return registerNode(parent?.querySelector?.(String(selector ?? "")) ?? null);
     },
-    "runtime:dom_all": (selector) => {
+    "@faberlang/pagina:dom_all": (selector) => {
       const list = root?.querySelectorAll?.(String(selector ?? "")) ?? [];
       return Array.from(list, (el) => registerNode(el));
     },
-    "runtime:dom_all_in": ([parentTarget, selector]) => {
+    "@faberlang/pagina:dom_all_in": ([parentTarget, selector]) => {
       const parent = resolveTarget(parentTarget);
       const list = parent?.querySelectorAll?.(String(selector ?? "")) ?? [];
       return Array.from(list, (el) => registerNode(el));
     },
 
     // --- DOM reads & mutations ---
-    "runtime:dom_text_get": (target) => resolveTarget(target)?.textContent ?? "",
-    "runtime:dom_text_set": ([target, value]) => {
+    "@faberlang/pagina:dom_text_get": (target) => resolveTarget(target)?.textContent ?? "",
+    "@faberlang/pagina:dom_text_set": ([target, value]) => {
       const el = resolveTarget(target);
       if (el) el.textContent = String(value ?? "");
     },
-    "runtime:dom_attr_get": ([target, name]) => {
+    "@faberlang/pagina:dom_attr_get": ([target, name]) => {
       const el = resolveTarget(target);
       return el?.getAttribute?.(String(name ?? "")) ?? "";
     },
-    "runtime:dom_attr_set": ([target, name, value]) => {
+    "@faberlang/pagina:dom_attr_set": ([target, name, value]) => {
       const el = resolveTarget(target);
       if (el) el.setAttribute(String(name ?? ""), String(value ?? ""));
     },
-    "runtime:dom_attr_remove": ([target, name]) => {
+    "@faberlang/pagina:dom_attr_remove": ([target, name]) => {
       const el = resolveTarget(target);
       if (el) el.removeAttribute(String(name ?? ""));
     },
-    "runtime:dom_class_add": ([target, cls]) => {
+    "@faberlang/pagina:dom_class_add": ([target, cls]) => {
       resolveTarget(target)?.classList?.add(String(cls ?? ""));
     },
-    "runtime:dom_class_remove": ([target, cls]) => {
+    "@faberlang/pagina:dom_class_remove": ([target, cls]) => {
       resolveTarget(target)?.classList?.remove(String(cls ?? ""));
     },
-    "runtime:dom_class_toggle": ([target, cls]) => {
+    "@faberlang/pagina:dom_class_toggle": ([target, cls]) => {
       const el = resolveTarget(target);
       return el?.classList ? Boolean(el.classList.toggle(String(cls ?? ""))) : false;
     },
-    "runtime:dom_class_has": ([target, cls]) => {
+    "@faberlang/pagina:dom_class_has": ([target, cls]) => {
       const el = resolveTarget(target);
       return el?.classList ? Boolean(el.classList.contains(String(cls ?? ""))) : false;
     },
-    "runtime:dom_hidden_set": ([target, hidden]) => {
+    "@faberlang/pagina:dom_hidden_set": ([target, hidden]) => {
       const el = resolveTarget(target);
       if (el) el.hidden = parseBoolArg(hidden);
     },
-    "runtime:dom_disabled_set": ([target, disabled]) => {
+    "@faberlang/pagina:dom_disabled_set": ([target, disabled]) => {
       const el = resolveTarget(target);
       if (el) el.disabled = parseBoolArg(disabled);
     },
-    "runtime:dom_input_value": (target) => String(resolveTarget(target)?.value ?? ""),
-    "runtime:dom_value_set": ([target, value]) => {
+    "@faberlang/pagina:dom_input_value": (target) => String(resolveTarget(target)?.value ?? ""),
+    "@faberlang/pagina:dom_value_set": ([target, value]) => {
       const el = resolveTarget(target);
       if (el) el.value = String(value ?? "");
     },
-    "runtime:dom_style_set": ([target, prop, value]) => {
+    "@faberlang/pagina:dom_style_set": ([target, prop, value]) => {
       const el = resolveTarget(target);
       if (el?.style) el.style.setProperty(String(prop ?? ""), String(value ?? ""));
     },
 
     // --- DOM subtree creation & patching ---
-    "runtime:dom_create": (arg) => {
+    "@faberlang/pagina:dom_create": (arg) => {
       const parts = Array.isArray(arg) ? arg : [arg];
       const tag = String(parts[0] ?? "");
       if (!isSafeTagName(tag)) {
@@ -227,14 +227,14 @@ export function createBrowserRoutes(root, answer, { win = globalThis.window, fet
       }
       return registerNode(el);
     },
-    "runtime:dom_append": ([parentTarget, childTarget]) => {
+    "@faberlang/pagina:dom_append": ([parentTarget, childTarget]) => {
       const parent = resolveTarget(parentTarget);
       const child = resolveTarget(childTarget);
       if (parent && child && parent !== child && typeof parent.appendChild === "function") {
         parent.appendChild(child);
       }
     },
-    "runtime:dom_remove": (target) => {
+    "@faberlang/pagina:dom_remove": (target) => {
       const el = resolveTarget(target);
       if (el) {
         if (typeof el.remove === "function") {
@@ -248,7 +248,7 @@ export function createBrowserRoutes(root, answer, { win = globalThis.window, fet
       }
       dropHandle(target);
     },
-    "runtime:dom_replace_children": (arg) => {
+    "@faberlang/pagina:dom_replace_children": (arg) => {
       const parts = Array.isArray(arg) ? arg : [arg];
       const parent = resolveTarget(parts[0]);
       if (!parent) return;
@@ -270,29 +270,29 @@ export function createBrowserRoutes(root, answer, { win = globalThis.window, fet
     },
 
     // --- JSON path extraction ---
-    "runtime:json_get": ([jsonText, path]) => {
+    "@faberlang/pagina:json_get": ([jsonText, path]) => {
       const hit = resolveJsonPath(jsonText, path);
       if (!hit.found || hit.value === null || hit.value === undefined) return "";
       if (typeof hit.value === "object") return JSON.stringify(hit.value);
       return String(hit.value);
     },
-    "runtime:json_len": ([jsonText, path]) => {
+    "@faberlang/pagina:json_len": ([jsonText, path]) => {
       const hit = resolveJsonPath(jsonText, path);
       if (!hit.found || hit.value === null || hit.value === undefined) return 0;
       if (Array.isArray(hit.value)) return hit.value.length;
       if (typeof hit.value === "object") return Object.keys(hit.value).length;
       return 0;
     },
-    "runtime:json_has": ([jsonText, path]) => {
+    "@faberlang/pagina:json_has": ([jsonText, path]) => {
       const hit = resolveJsonPath(jsonText, path);
       return Boolean(hit.found && hit.value !== null && hit.value !== undefined);
     },
 
     // --- DOM events -> Wasm @ answer routes ---
-    "runtime:dom_listen": ([target, eventName, route, payloadSpec]) => {
+    "@faberlang/pagina:dom_listen": ([target, eventName, route, payloadSpec]) => {
       attachListener(resolveTarget(target), String(eventName ?? ""), String(route ?? ""), payloadSpec ? String(payloadSpec) : "");
     },
-    "runtime:dom_listen_all": ([selector, eventName, route, payloadSpec]) => {
+    "@faberlang/pagina:dom_listen_all": ([selector, eventName, route, payloadSpec]) => {
       const list = root?.querySelectorAll?.(String(selector ?? "")) ?? [];
       for (const el of list) {
         attachListener(el, String(eventName ?? ""), String(route ?? ""), payloadSpec ? String(payloadSpec) : "");
@@ -300,7 +300,7 @@ export function createBrowserRoutes(root, answer, { win = globalThis.window, fet
     },
 
     // --- Navigation & storage ---
-    "runtime:dom_navigate": (href) => {
+    "@faberlang/pagina:dom_navigate": (href) => {
       const path = String(href ?? "");
       if (!isSafeRelativeHref(path)) {
         throw new Error(`unsafe navigation target rejected: ${path}`);
@@ -309,15 +309,15 @@ export function createBrowserRoutes(root, answer, { win = globalThis.window, fet
         win.location.assign(path);
       }
     },
-    "runtime:dom_location_path": () => String(win?.location?.pathname ?? "/"),
-    "runtime:storage_get": (key) => {
+    "@faberlang/pagina:dom_location_path": () => String(win?.location?.pathname ?? "/"),
+    "@faberlang/pagina:storage_get": (key) => {
       try {
         return win?.localStorage?.getItem(String(key ?? "")) ?? "";
       } catch {
         return "";
       }
     },
-    "runtime:storage_set": ([key, value]) => {
+    "@faberlang/pagina:storage_set": ([key, value]) => {
       try {
         win?.localStorage?.setItem(String(key ?? ""), String(value ?? ""));
       } catch {
@@ -326,17 +326,17 @@ export function createBrowserRoutes(root, answer, { win = globalThis.window, fet
     },
 
     // --- Ephemeral host state (replaces module-level mut globals) ---
-    "runtime:state_get_int": (key) => intState.get(String(key ?? "")) ?? 0,
-    "runtime:state_set_int": ([key, value]) => {
+    "@faberlang/pagina:state_get_int": (key) => intState.get(String(key ?? "")) ?? 0,
+    "@faberlang/pagina:state_set_int": ([key, value]) => {
       intState.set(String(key ?? ""), Math.trunc(Number(value ?? 0)) || 0);
     },
-    "runtime:state_get_text": (key) => textState.get(String(key ?? "")) ?? "",
-    "runtime:state_set_text": ([key, value]) => {
+    "@faberlang/pagina:state_get_text": (key) => textState.get(String(key ?? "")) ?? "",
+    "@faberlang/pagina:state_set_text": ([key, value]) => {
       textState.set(String(key ?? ""), String(value ?? ""));
     },
 
     // --- Non-blocking HTTP fetch -> @ answer callback ---
-    "runtime:http_send": ([url, method, body, doneRoute]) => {
+    "@faberlang/pagina:http_send": ([url, method, body, doneRoute]) => {
       const m = String(method || "GET").toUpperCase();
       const targetUrl = String(url ?? "");
       const route = String(doneRoute ?? "");
