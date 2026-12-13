@@ -254,6 +254,26 @@ symbol = "webDomOnIntersect"
 opener = "Element, f64, string, bool, ElementHandler"
 result = "Subscription"
 
+[functions."pagina:dom.storage_get"]
+symbol = "webDomStorageGet"
+opener = "string"
+result = "string"
+
+[functions."pagina:dom.storage_set"]
+symbol = "webDomStorageSet"
+opener = "string, string"
+result = "void"
+
+[functions."pagina:dom.navigate"]
+symbol = "webDomNavigate"
+opener = "string"
+result = "void"
+
+[functions."pagina:dom.hidden_set"]
+symbol = "webDomHiddenSet"
+opener = "Element, bool"
+result = "void"
+
 [functions."pagina:canvas2d.canvas2d_context"]
 symbol = "webCanvas2dContext"
 opener = "Element"
