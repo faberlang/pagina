@@ -103,18 +103,20 @@ expect_codes "$SCRATCH/absent-member.fab" "E0538"
 # Emit keeps the canonical English member names, so the emitted symbol is
 # `html_view` even though the call site reads `html_visus`. The surface
 # projection itself is proven by the positive `expect_ok` checks above.
-echo "check-locale-la: emit ts"
-if ! ts_out="$("$FABER_BIN" emit --library-home "$FABER_LIBRARY_HOME" -t ts --locale la "$SCRATCH/latin-consumer.fab" 2>&1)"; then
-    echo "$ts_out" >&2
-    echo "check-locale-la: ts emit failed" >&2
+# Use the built-in `python` target so emit verification runs cleanly on
+# `faber-edge` without depending on external emitter wire-shape lockstep.
+echo "check-locale-la: emit python"
+if ! py_out="$("$FABER_BIN" emit --library-home "$FABER_LIBRARY_HOME" -t python --locale la "$SCRATCH/latin-consumer.fab" 2>&1)"; then
+    echo "$py_out" >&2
+    echo "check-locale-la: python emit failed" >&2
     exit 1
 fi
-if ! grep -q "html_view" <<<"$ts_out"; then
-    echo "$ts_out" >&2
-    echo "check-locale-la: ts emit missing html_view" >&2
+if ! grep -q "html_view" <<<"$py_out"; then
+    echo "$py_out" >&2
+    echo "check-locale-la: python emit missing html_view" >&2
     exit 1
 fi
-echo "check-locale-la: ts emit contains html_view"
+echo "check-locale-la: python emit contains html_view"
 
 echo "check-locale-la: faber=$FABER_BIN"
 echo "check-locale-la: faber check Latin consumer (package identity)"

@@ -18,6 +18,11 @@ on:
         description: "faberlang/releases tag to check with (faber-edge, or a faber-vX.Y.Z release)"
         required: false
         default: faber-edge
+      legacy_ts:
+        description: "Also run legacy TS browser-app check-apps (blocked on faber-edge by faberlang/radix#15189)"
+        type: boolean
+        required: false
+        default: false
 
 permissions:
   contents: read
@@ -54,6 +59,23 @@ jobs:
           commit=$(python3 -c 'import glob, json, sys; print(json.load(open(glob.glob(sys.argv[1] + "/*.identity.json")[0]))["sourceCommit"])' "$d")
           echo "faber from $FABER_TAG, radix ${commit:0:10}: $("$d/bin/faber" --version 2>&1 | head -n 1)" | tee -a "$GITHUB_STEP_SUMMARY"
 
+      # Built-in `ts` emission moved to the external `faber-emit-ts` plugin (E1746).
+      - name: Take faber-emit-ts
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          d="$RUNNER_TEMP/faber-emit-ts"; rm -rf "$d"; mkdir -p "$d" "$HOME/.faber/emitters"
+          gh release download catalog --repo faberlang/releases --dir "$d" --pattern "faber-emit-ts.json"
+          tag=$(python3 -c 'import json, sys; c = json.load(open(sys.argv[1])); print(c["releases"][0]["tag"])' "$d/faber-emit-ts.json")
+          gh release download "$tag" --repo faberlang/releases --dir "$d" \
+            --pattern "faber-emit-ts-v*-$TRIPLE.tar.gz" --pattern "faber-emit-ts-v*-$TRIPLE.tar.gz.sha256"
+          (cd "$d" && sha256sum -c ./*.tar.gz.sha256)
+          tar xzf "$d"/*.tar.gz -C "$d"
+          install -m 0755 "$d/bin/faber-emit-ts" "$HOME/.faber/emitters/faber-emit-ts"
+          echo "$HOME/.faber/emitters" >> "$GITHUB_PATH"
+          echo "faber-emit-ts from $tag: $("$HOME/.faber/emitters/faber-emit-ts" capabilities | head -c 160)" | tee -a "$GITHUB_STEP_SUMMARY"
+
       # faber build of a browser-app product runs tsc from PATH.
       - name: Take TypeScript
         run: npm install --global --no-fund --no-audit typescript@6.0.3 && tsc --version
@@ -84,10 +106,13 @@ jobs:
           FABER_LIBRARY_HOME: ${{ github.workspace }}/libs
         run: ./scripta/check-locale-la
 
-      # faber check, faber build, then each app's tests/browser.test.mjs in the
-      # runner's preinstalled headless Chrome.
-      - name: Build and drive the browser apps (check-apps)
-        if: ${{ !cancelled() && env.FABER_BIN != '' }}
+      # Legacy TS `browser-app` check/build is currently blocked on `faber-edge`
+      # by `E1746` (`faberlang/radix#15189`: `faber check`/`build` on `target = "ts"`
+      # packages is not yet routed through external `faber-emit-ts`). Keep it
+      # runnable on demand via `workflow_dispatch` (`legacy_ts: true`) while the
+      # zero-TS WebAssembly browser suite (`check-wasm`) runs unconditionally.
+      - name: Build and drive the legacy TS browser apps (check-apps)
+        if: ${{ !cancelled() && env.FABER_BIN != '' && inputs.legacy_ts == true }}
         working-directory: libs/pagina
         env:
           LIBRARY_HOME: ${{ github.workspace }}/libs
