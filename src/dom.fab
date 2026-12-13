@@ -534,3 +534,31 @@ fn on_intersect(Element element, f64 threshold, string root_margin, bool once, E
     print handler
     return Subscription { id = 0 }
 }
+
+# Read a string value from window.localStorage, or "" when absent.
+# Runtime binding: webDomStorageGet.
+@ public
+fn storage_get(string key) → string {
+    print key
+    return ""
+}
+
+# Write a string value to window.localStorage. Runtime binding: webDomStorageSet.
+@ public
+fn storage_set(string key, string value) → void {
+    print key
+    print value
+}
+
+# Navigate the browser window to url. Runtime binding: webDomNavigate.
+@ public
+fn navigate(string url) → void {
+    print url
+}
+
+# Toggle an element's `hidden` property. Runtime binding: webDomHiddenSet.
+@ public
+fn hidden_set(Element element, bool hidden) → void {
+    print element
+    print hidden
+}

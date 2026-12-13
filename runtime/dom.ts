@@ -507,6 +507,32 @@ export function webDomOnIntersect(
   return rememberSubscription(() => observer.disconnect());
 }
 
+export function webDomStorageGet(key: string): string {
+  try {
+    return window.localStorage?.getItem(key) ?? "";
+  } catch {
+    return "";
+  }
+}
+
+export function webDomStorageSet(key: string, value: string): void {
+  try {
+    window.localStorage?.setItem(key, value);
+  } catch {
+    // Ignore storage quota or restricted-context failures.
+  }
+}
+
+export function webDomNavigate(url: string): void {
+  window.location.assign(url);
+}
+
+export function webDomHiddenSet(element: WebDomElement, hidden: boolean): void {
+  if ("hidden" in element) {
+    (element as HTMLElement).hidden = hidden;
+  }
+}
+
 export function webDomPreventDefault(event: WebDomEvent): WebDomEvent {
   event.preventDefault();
   return event;

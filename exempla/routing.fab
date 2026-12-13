@@ -1,0 +1,43 @@
++++
+term = "route"
+kind = "keyword"
+category = "library"
+locale = "en"
++++
+
+import from "norma:console"
+import from "pagina:route"
+
+main {
+    let route.RouteMatch m1 ← route.match_path("/runs/:runId", "/runs/run-2026-0912")
+    assert m1.matched
+    assert (m1.params.get("runId") coalesce "") ≡ "run-2026-0912"
+
+    let route.RouteMatch m2 ← route.match_path("/runs/:runId", "/runs/..")
+    assert ¬ m2.matched
+
+    let route.RouteMatch m3 ← route.match_path("/runs", "/runs/")
+    assert m3.matched
+
+    let map<string, string> cookies ← route.parse_cookies("a=1; airmada_session=tok.sig; theme=dark")
+    assert (cookies.get("airmada_session") coalesce "") ≡ "tok.sig"
+    assert (cookies.get("theme") coalesce "") ≡ "dark"
+
+    let string ∪ none good_cookie ← route.cookie_header("airmada_session", "tok.sig", 43200, true, false, "Lax")
+    assert (good_cookie coalesce "") ≡ "airmada_session=tok.sig; Path=/; Max-Age=43200; SameSite=Lax; HttpOnly"
+    assert route.cookie_header("bad;name", "x", 60, true, true, "Lax") ≡ null
+    assert route.cookie_header("ok", "a\r\nSet-Cookie: evil=1", 60, true, true, "Lax") ≡ null
+    assert route.cookie_header("ok", "v", 60, true, true, "Bogus") ≡ null
+
+    assert route.safe_next_path("/runs/run-1?tab=diff", "/runs") ≡ "/runs/run-1?tab=diff"
+    assert route.safe_next_path("//evil.example/phish", "/runs") ≡ "/runs"
+    assert route.safe_next_path("https://evil.example", "/runs") ≡ "/runs"
+    assert route.safe_next_path("/\\evil", "/runs") ≡ "/runs"
+
+    let map<string, string> form ← route.parse_form("repo=airmada%2Fapi&q=hello+world&enabled=true")
+    assert (form.get("repo") coalesce "") ≡ "airmada/api"
+    assert (form.get("q") coalesce "") ≡ "hello world"
+    assert (form.get("enabled") coalesce "") ≡ "true"
+
+    console.out ⇇ "route exempla ready\n"
+}
