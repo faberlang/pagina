@@ -103,8 +103,10 @@ expect_codes "$SCRATCH/absent-member.fab" "E0538"
 # Emit keeps the canonical English member names, so the emitted symbol is
 # `html_view` even though the call site reads `html_visus`. The surface
 # projection itself is proven by the positive `expect_ok` checks above.
+# `latin-consumer.fab` already declares `locale = "la"` in its frontmatter,
+# and external emit plugins reject a redundant `--locale` CLI override.
 echo "check-locale-la: emit ts"
-if ! ts_out="$("$FABER_BIN" emit --library-home "$FABER_LIBRARY_HOME" -t ts --locale la "$SCRATCH/latin-consumer.fab" 2>&1)"; then
+if ! ts_out="$("$FABER_BIN" emit --library-home "$FABER_LIBRARY_HOME" -t ts "$SCRATCH/latin-consumer.fab" 2>&1)"; then
     echo "$ts_out" >&2
     echo "check-locale-la: ts emit failed" >&2
     exit 1

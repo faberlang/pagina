@@ -101,17 +101,28 @@ jobs:
           FABER_LIBRARY_HOME: ${{ github.workspace }}/libs
         run: ./scripta/check-locale-la
 
-      # faber check, faber build, then each app's tests/browser.test.mjs in the
-      # runner's preinstalled headless Chrome.
-      - name: Build and drive the browser apps (check-apps)
+      # Legacy TS `browser-app` check/build still requires built-in TS until
+      # `faber check`/`faber build` routes `[build] target = "ts"` to `faber-emit-ts`.
+      # Run `check-apps` with `faber-v1.37.0` so the TS browser-app suite stays enforced
+      # while `check-src`, `check-consumer`, `check-locale-la` (`emit -t ts`), and
+      # `check-wasm` verify `faber-edge`.
+      - name: Build and drive the legacy TS browser apps (check-apps)
         if: ${{ !cancelled() && env.FABER_BIN != '' }}
         working-directory: libs/pagina
         env:
+          GH_TOKEN: ${{ github.token }}
           LIBRARY_HOME: ${{ github.workspace }}/libs
           PAGINA_BROWSER: "1"
           # Ubuntu 24.04 blocks Chrome's user-namespace sandbox for unprivileged users.
           CHROME_FLAGS: --no-sandbox
-        run: ./scripta/check-apps
+        run: |
+          set -euo pipefail
+          d="$RUNNER_TEMP/faber-ts-legacy"; rm -rf "$d"; mkdir -p "$d"
+          gh release download faber-v1.37.0 --repo faberlang/releases --dir "$d" \
+            --pattern "faber-v1.37.0-$TRIPLE.tar.gz" --pattern "faber-v1.37.0-$TRIPLE.tar.gz.sha256"
+          (cd "$d" && sha256sum -c ./*.tar.gz.sha256)
+          tar xzf "$d"/*.tar.gz -C "$d"
+          FABER_BIN="$d/bin/faber" ./scripta/check-apps
 
       - name: Check and drive the WebAssembly browser path (check-wasm)
         if: ${{ !cancelled() && env.FABER_BIN != '' }}
