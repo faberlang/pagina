@@ -22,6 +22,9 @@ echo "check-wasm: faber check src/wasm.fab, apps/counter-wasm, and apps/list-was
 echo "check-wasm: unit test runtime/wasm-dom.mjs"
 node "$ROOT/tests/wasm-dom.test.mjs"
 
+echo "check-wasm: no-Chrome Node mock tests for counter.wasm and list.wasm"
+node "$ROOT/tests/wasm-apps-mock.test.mjs"
+
 STAGE="$(mktemp -d)"
 trap 'node -e "import(\"node:fs\").then(fs => fs.rmSync(process.argv[1], { recursive: true, force: true }))" "$STAGE"' EXIT
 
