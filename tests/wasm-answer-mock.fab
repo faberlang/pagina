@@ -1,0 +1,35 @@
++++ toml
+locale = "en"
+
++++ faber
+# Pure-Faber test demonstrating that `@faberlang/pagina:*` routes in
+# `pagina:wasm` can be mocked directly via `@ answer` with zero JS or Chrome.
+
+import from "norma:console"
+import from "pagina:wasm"
+
+@ answer '@faberlang/pagina:state_get_int'
+fn mock_state_get_int(string key) → int {
+    return key ≡ "count" ✓ 41 ✗ 0
+}
+
+@ answer '@faberlang/pagina:dom_text_set'
+fn mock_dom_text_set(list<string> args) → void {
+    assert args.length() ≡ 2 panic "dom_text_set expects [target, value]"
+    assert args[0] ≡ ".count" panic "expected .count target"
+    assert args[1] ≡ "42" panic "expected incremented value 42"
+}
+
+@ answer '@faberlang/pagina:json_get'
+fn mock_json_get(list<string> args) → string {
+    assert args.length() ≡ 2 panic "json_get expects [payload, path]"
+    return "§:§"(args[1], args[0])
+}
+
+main {
+    let int next ← wasm.state_get_int("count") + 1
+    wasm.dom_text_set(".count", "§"(next))
+    let string extracted ← wasm.json_get("raw", "title")
+    assert extracted ≡ "title:raw" panic "json_get mock should answer"
+    console.write_line("ok: pure-faber @faberlang/pagina:* mocks passed")
+}
