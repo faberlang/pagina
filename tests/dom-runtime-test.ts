@@ -499,10 +499,22 @@ async function main(): Promise<void> {
     return new Response("ok", { status: 201 });
   }) as typeof fetch;
   try {
-    const response = await webDomFetchText({ url: "/api", method: "POST", body: "x" });
-    assert(response.status === 201, "fetch response keeps status");
-    assert(response.ok, "fetch response keeps ok");
-    assert(response.body === "ok", "fetch response reads body text");
+    const result = await webDomFetchText({ url: "/api", method: "POST", body: "x" });
+    assert(result.ok, "fetch result is ok on HTTP response");
+    if (result.ok) {
+      assert(result.value.status === 201, "fetch response keeps status");
+      assert(result.value.ok, "fetch response keeps ok");
+      assert(result.value.body === "ok", "fetch response reads body text");
+    }
+
+    globalThis.fetch = (async (): Promise<Response> => {
+      throw new Error("network down");
+    }) as typeof fetch;
+    const failed = await webDomFetchText({ url: "/api", method: "GET" });
+    assert(!failed.ok, "fetch result captures rejected promise as error");
+    if (!failed.ok) {
+      assert(failed.error.includes("network down"), "fetch error carries message");
+    }
   } finally {
     globalThis.fetch = oldFetch;
   }

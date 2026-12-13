@@ -109,6 +109,10 @@ export type WebDomFetchResponse = {
   readonly body: string;
 };
 
+export type WebDomFetchResult =
+  | { readonly ok: true; readonly value: WebDomFetchResponse }
+  | { readonly ok: false; readonly error: string };
+
 let nextSubscriptionId = 1;
 const activeSubscriptions = new Map<number, () => void>();
 
@@ -538,17 +542,27 @@ export function webDomPreventDefault(event: WebDomEvent): WebDomEvent {
   return event;
 }
 
-export async function webDomFetchText(request: WebDomFetchRequest): Promise<WebDomFetchResponse> {
-  const response = await fetch(request.url, {
-    method: request.method ?? "GET",
-    body: request.body ?? undefined,
-    headers: request.headers,
-  });
-  return {
-    status: response.status,
-    ok: response.ok,
-    body: await response.text(),
-  };
+export async function webDomFetchText(request: WebDomFetchRequest): Promise<WebDomFetchResult> {
+  try {
+    const response = await fetch(request.url, {
+      method: request.method ?? "GET",
+      body: request.body ?? undefined,
+      headers: request.headers,
+    });
+    return {
+      ok: true,
+      value: {
+        status: response.status,
+        ok: response.ok,
+        body: await response.text(),
+      },
+    };
+  } catch (err) {
+    return {
+      ok: false,
+      error: err instanceof Error ? err.message : String(err),
+    };
+  }
 }
 
 function scopedRequire(root: ParentNode, selector: string): Element {
