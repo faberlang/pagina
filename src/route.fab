@@ -52,8 +52,18 @@ fn match_path(string pattern, string path) → RouteMatch {
     return RouteMatch { matched ← true, params ← params }
 }
 
+fn is_printable_ascii(string ch) → bool {
+    let string printable ← " !\"#$%&'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\\]^_`abcdefghijklmnopqrstuvwxyz{|}~"
+    return ch.length() ≡ 1 and printable.contains(ch)
+}
+
 fn has_header_break(string s) → bool {
-    return s.contains("\r") or s.contains("\n") or s.contains(";")
+    let int n ← s.length()
+    for exclusive n let i {
+        let string ch ← s.slice(i, i + 1) ⊥ ""
+        if ch ≡ ";" or ¬ is_printable_ascii(ch) then return true
+    }
+    return false
 }
 
 fn valid_cookie_name(string name) → bool {
@@ -119,14 +129,20 @@ fn parse_cookies(string header) → map<string, string> {
     return out
 }
 
-# Validate a relative redirect target (blocks protocol-relative `//`,
-# backslashes, absolute URLs, and CR/LF header injection).
+# Validate a relative redirect target: must start with a single `/` and contain
+# only visible ASCII URL characters (blocking `//`, backslashes, whitespace,
+# tabs, CR/LF, and all control/non-ASCII characters that WHATWG URL strips).
 @ public
 fn safe_next_path(string raw, string fallback) → string {
     if raw.length() ≡ 0 then return fallback
     if ¬ raw.starts_with("/") then return fallback
     if raw.starts_with("//") then return fallback
-    if raw.contains("\\") or raw.contains("\r") or raw.contains("\n") then return fallback
+    let string allowed ← "!\"#$%&'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[]^_`abcdefghijklmnopqrstuvwxyz{|}~"
+    let int n ← raw.length()
+    for exclusive n let i {
+        let string ch ← raw.slice(i, i + 1) ⊥ ""
+        if ch.length() ≢ 1 or ¬ allowed.contains(ch) then return fallback
+    }
     return raw
 }
 
@@ -144,7 +160,7 @@ fn decode_hex_pair(string hi_ch, string lo_ch) → string ∪ none {
     let int lo ← hex_digit(lo_ch)
     if hi ≺ 0 or lo ≺ 0 then return null
     let int code ← hi * 16 + lo
-    # Restrict decoded bytes to printable ASCII + tab/LF to avoid control injection.
+    # Restrict decoded bytes to printable ASCII (0x20..=0x7E) to avoid control injection.
     if code ≺ 32 or code ≻ 126 then return "?"
     let string printable ← " !\"#$%&'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\\]^_`abcdefghijklmnopqrstuvwxyz{|}~"
     return printable.slice(code - 32, code - 31) ⊥ "?"

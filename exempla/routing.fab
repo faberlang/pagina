@@ -19,12 +19,12 @@ main {
     let route.RouteMatch m3 ← route.match_path("/runs", "/runs/")
     assert m3.matched
 
-    let map<string, string> cookies ← route.parse_cookies("a=1; airmada_session=tok.sig; theme=dark")
-    assert (cookies.get("airmada_session") coalesce "") ≡ "tok.sig"
+    let map<string, string> cookies ← route.parse_cookies("a=1; app_session=tok.sig; theme=dark")
+    assert (cookies.get("app_session") coalesce "") ≡ "tok.sig"
     assert (cookies.get("theme") coalesce "") ≡ "dark"
 
-    let string ∪ none good_cookie ← route.cookie_header("airmada_session", "tok.sig", 43200, true, false, "Lax")
-    assert (good_cookie coalesce "") ≡ "airmada_session=tok.sig; Path=/; Max-Age=43200; SameSite=Lax; HttpOnly"
+    let string ∪ none good_cookie ← route.cookie_header("app_session", "tok.sig", 43200, true, false, "Lax")
+    assert (good_cookie coalesce "") ≡ "app_session=tok.sig; Path=/; Max-Age=43200; SameSite=Lax; HttpOnly"
     assert route.cookie_header("bad;name", "x", 60, true, true, "Lax") ≡ null
     assert route.cookie_header("ok", "a\r\nSet-Cookie: evil=1", 60, true, true, "Lax") ≡ null
     assert route.cookie_header("ok", "v", 60, true, true, "Bogus") ≡ null
@@ -33,9 +33,12 @@ main {
     assert route.safe_next_path("//evil.example/phish", "/runs") ≡ "/runs"
     assert route.safe_next_path("https://evil.example", "/runs") ≡ "/runs"
     assert route.safe_next_path("/\\evil", "/runs") ≡ "/runs"
+    assert route.safe_next_path("/\t/evil.example", "/runs") ≡ "/runs"
+    assert route.safe_next_path("/\n/evil.example", "/runs") ≡ "/runs"
+    assert route.safe_next_path("/runs?a=1 2", "/runs") ≡ "/runs"
 
-    let map<string, string> form ← route.parse_form("repo=airmada%2Fapi&q=hello+world&enabled=true")
-    assert (form.get("repo") coalesce "") ≡ "airmada/api"
+    let map<string, string> form ← route.parse_form("repo=org%2Fapi&q=hello+world&enabled=true")
+    assert (form.get("repo") coalesce "") ≡ "org/api"
     assert (form.get("q") coalesce "") ≡ "hello world"
     assert (form.get("enabled") coalesce "") ≡ "true"
 
