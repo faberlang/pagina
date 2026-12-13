@@ -242,6 +242,9 @@ export function createBrowserRoutes(root, answer, { win = globalThis.window, fet
         } else if (el.parentNode && typeof el.parentNode.removeChild === "function") {
           el.parentNode.removeChild(el);
         }
+        for (const [id, node] of nodes) {
+          if (node === el) nodes.delete(id);
+        }
       }
       dropHandle(target);
     },

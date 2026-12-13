@@ -16,9 +16,10 @@ fn render_from_json(string body) → void {
 
     mut list<string> handles ← []
 
-    for range 0 ‥ total let i {
+    for exclusive total let i {
         let string name ← wasm.json_get(body, "items.§.name"(i))
-        let string badge ← when wasm.json_has(body, "items.§.tag"(i)) then wasm.json_get(body, "items.§.tag"(i)) else "plain"
+        let string tag_path ← "items.§.tag"(i)
+        let string badge ← wasm.json_has(body, tag_path) ✓ wasm.json_get(body, tag_path) ✗ "plain"
         let int h ← wasm.dom_create_with_class("li", "§ [§]"(name, badge), "item")
         handles.append("§"(h))
     }

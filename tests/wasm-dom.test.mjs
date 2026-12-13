@@ -74,7 +74,11 @@ const mockDoc = {
   documentElement: makeMockNode("html"),
   body: makeMockNode("body"),
   createElement: (tag) => makeMockNode(tag),
-  querySelector: (sel) => (sel === ".items" ? listEl : null),
+  querySelector: (sel) => {
+    if (sel === ".items") return listEl;
+    if (sel === ".items li") return listEl.children[0] ?? null;
+    return null;
+  },
 };
 
 const delivered = [];
@@ -122,13 +126,16 @@ assert.deepEqual(
   ["beta", "gamma"],
 );
 
-// Remove one child and confirm handle is dropped
+// Remove one child and confirm all handle aliases are dropped
+const h2Alias = routes["runtime:dom_query"](".items li");
+assert.ok(h2Alias > 0 && h2Alias !== h2);
 routes["runtime:dom_remove"](String(h2));
 assert.deepEqual(
   listEl.children.map((c) => c.textContent),
   ["gamma"],
 );
 assert.equal(routes["runtime:dom_text_get"](String(h2)), "");
+assert.equal(routes["runtime:dom_text_get"](String(h2Alias)), "");
 
 // Clear all children via single-element replace_children
 routes["runtime:dom_replace_children"]([".items"]);
