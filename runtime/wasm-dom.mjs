@@ -132,6 +132,18 @@ export function createBrowserRoutes(root, answer, { win = globalThis.window, fet
     }
   }
 
+  function isSameOrDescendant(ancestor, node) {
+    if (!ancestor || !node) return false;
+    if (node === ancestor) return true;
+    if (typeof ancestor.contains === "function") return Boolean(ancestor.contains(node));
+    let cur = node.parentNode;
+    while (cur) {
+      if (cur === ancestor) return true;
+      cur = cur.parentNode;
+    }
+    return false;
+  }
+
   function attachListener(el, eventName, route, payloadSpec) {
     if (!el || !eventName || !route) return;
     el.addEventListener(eventName, (ev) => {
@@ -251,7 +263,7 @@ export function createBrowserRoutes(root, answer, { win = globalThis.window, fet
           el.parentNode.removeChild(el);
         }
         for (const [id, node] of nodes) {
-          if (node === el) nodes.delete(id);
+          if (isSameOrDescendant(el, node)) nodes.delete(id);
         }
       }
       dropHandle(target);
