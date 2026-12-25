@@ -53,7 +53,7 @@ type Element = dom.Element
 
 @ public
 class Canvas2DContext {
-    mut int id = 0
+    mut signed id = 0
 }
 
 # ===========================================================================
@@ -66,88 +66,88 @@ class Canvas2DContext {
 
 @ public
 fn canvas2d_context(Element element) → Canvas2DContext {
-    print element
+    let _ ? ← element
     return Canvas2DContext { id = 0 }
 }
 
 @ public
 fn canvas2d_save(Canvas2DContext ctx) → void {
-    print ctx
+    let _ ? ← ctx
 }
 
 @ public
 fn canvas2d_restore(Canvas2DContext ctx) → void {
-    print ctx
+    let _ ? ← ctx
 }
 
 @ public
 fn canvas2d_translate(Canvas2DContext ctx, f64 x, f64 y) → void {
-    print ctx
-    print x
-    print y
+    let _ ? ← ctx
+    let _ ? ← x
+    let _ ? ← y
 }
 
 @ public
 fn canvas2d_rotate(Canvas2DContext ctx, f64 radians) → void {
-    print ctx
-    print radians
+    let _ ? ← ctx
+    let _ ? ← radians
 }
 
 @ public
 fn canvas2d_scale(Canvas2DContext ctx, f64 x, f64 y) → void {
-    print ctx
-    print x
-    print y
+    let _ ? ← ctx
+    let _ ? ← x
+    let _ ? ← y
 }
 
 @ public
 fn canvas2d_set_transform(Canvas2DContext ctx, f64 a, f64 b, f64 c, f64 d, f64 e, f64 f) → void {
-    print ctx
-    print a
-    print b
-    print c
-    print d
-    print e
-    print f
+    let _ ? ← ctx
+    let _ ? ← a
+    let _ ? ← b
+    let _ ? ← c
+    let _ ? ← d
+    let _ ? ← e
+    let _ ? ← f
 }
 
 @ public
 fn canvas2d_clear_rect(Canvas2DContext ctx, f64 x, f64 y, f64 w, f64 h) → void {
-    print ctx
-    print x
-    print y
-    print w
-    print h
+    let _ ? ← ctx
+    let _ ? ← x
+    let _ ? ← y
+    let _ ? ← w
+    let _ ? ← h
 }
 
 @ public
 fn canvas2d_fill_rect(Canvas2DContext ctx, f64 x, f64 y, f64 w, f64 h) → void {
-    print ctx
-    print x
-    print y
-    print w
-    print h
+    let _ ? ← ctx
+    let _ ? ← x
+    let _ ? ← y
+    let _ ? ← w
+    let _ ? ← h
 }
 
 @ public
 fn canvas2d_stroke_rect(Canvas2DContext ctx, f64 x, f64 y, f64 w, f64 h) → void {
-    print ctx
-    print x
-    print y
-    print w
-    print h
+    let _ ? ← ctx
+    let _ ? ← x
+    let _ ? ← y
+    let _ ? ← w
+    let _ ? ← h
 }
 
 @ public
 fn canvas2d_set_fill_style(Canvas2DContext ctx, string color) → void {
-    print ctx
-    print color
+    let _ ? ← ctx
+    let _ ? ← color
 }
 
 @ public
 fn canvas2d_set_stroke_style(Canvas2DContext ctx, string color) → void {
-    print ctx
-    print color
+    let _ ? ← ctx
+    let _ ? ← color
 }
 
 # ===========================================================================
@@ -161,94 +161,94 @@ fn canvas2d_set_stroke_style(Canvas2DContext ctx, string color) → void {
 
 @ public
 class Path2D {
-    mut int id = 0
+    mut signed id = 0
 }
 
 @ public
 fn canvas2d_begin_path(Canvas2DContext ctx) → void {
-    print ctx
+    let _ ? ← ctx
 }
 
 @ public
 fn canvas2d_move_to(Canvas2DContext ctx, f64 x, f64 y) → void {
-    print ctx
-    print x
-    print y
+    let _ ? ← ctx
+    let _ ? ← x
+    let _ ? ← y
 }
 
 @ public
 fn canvas2d_line_to(Canvas2DContext ctx, f64 x, f64 y) → void {
-    print ctx
-    print x
-    print y
+    let _ ? ← ctx
+    let _ ? ← x
+    let _ ? ← y
 }
 
 @ public
 fn canvas2d_close_path(Canvas2DContext ctx) → void {
-    print ctx
+    let _ ? ← ctx
 }
 
 @ public
 fn canvas2d_arc(Canvas2DContext ctx, f64 x, f64 y, f64 radius, f64 start_angle, f64 end_angle) → void {
-    print ctx
-    print x
-    print y
-    print radius
-    print start_angle
-    print end_angle
+    let _ ? ← ctx
+    let _ ? ← x
+    let _ ? ← y
+    let _ ? ← radius
+    let _ ? ← start_angle
+    let _ ? ← end_angle
 }
 
 @ public
 fn canvas2d_ellipse(Canvas2DContext ctx, f64 x, f64 y, f64 radius_x, f64 radius_y, f64 rotation, f64 start_angle, f64 end_angle) → void {
-    print ctx
-    print x
-    print y
-    print radius_x
-    print radius_y
-    print rotation
-    print start_angle
-    print end_angle
+    let _ ? ← ctx
+    let _ ? ← x
+    let _ ? ← y
+    let _ ? ← radius_x
+    let _ ? ← radius_y
+    let _ ? ← rotation
+    let _ ? ← start_angle
+    let _ ? ← end_angle
 }
 
 @ public
 fn canvas2d_fill(Canvas2DContext ctx) → void {
-    print ctx
+    let _ ? ← ctx
 }
 
 @ public
 fn canvas2d_stroke(Canvas2DContext ctx) → void {
-    print ctx
+    let _ ? ← ctx
 }
 
 @ public
 fn canvas2d_clip(Canvas2DContext ctx) → void {
-    print ctx
+    let _ ? ← ctx
 }
 
 @ public
 fn canvas2d_fill_text(Canvas2DContext ctx, string text, f64 x, f64 y) → void {
-    print ctx
-    print text
-    print x
-    print y
+    let _ ? ← ctx
+    let _ ? ← text
+    let _ ? ← x
+    let _ ? ← y
 }
 
 @ public
 fn canvas2d_set_font(Canvas2DContext ctx, string font) → void {
-    print ctx
-    print font
+    let _ ? ← ctx
+    let _ ? ← font
 }
 
 @ public
 fn canvas2d_set_text_align(Canvas2DContext ctx, string align) → void {
-    print ctx
-    print align
+    let _ ? ← ctx
+    let _ ? ← align
 }
 
 @ public
 fn canvas2d_set_text_baseline(Canvas2DContext ctx, string baseline) → void {
-    print ctx
-    print baseline
+    let _ ? ← ctx
+    let _ ? ← baseline
 }
 
 @ public
@@ -258,18 +258,18 @@ fn canvas2d_path2d_new() → Path2D {
 
 @ public
 fn canvas2d_path2d_new_from_svg(string path_data) → Path2D {
-    print path_data
+    let _ ? ← path_data
     return Path2D { id = 0 }
 }
 
 @ public
 fn canvas2d_path2d_fill(Canvas2DContext ctx, Path2D path) → void {
-    print ctx
-    print path
+    let _ ? ← ctx
+    let _ ? ← path
 }
 
 @ public
 fn canvas2d_path2d_stroke(Canvas2DContext ctx, Path2D path) → void {
-    print ctx
-    print path
+    let _ ? ← ctx
+    let _ ? ← path
 }

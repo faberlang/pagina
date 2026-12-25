@@ -106,7 +106,7 @@ expect_codes "$SCRATCH/absent-member.fab" "E0538"
 # Use the built-in `python` target so emit verification runs cleanly on
 # `faber-edge` without depending on external emitter wire-shape lockstep.
 echo "check-locale-la: emit python"
-if ! py_out="$("$FABER_BIN" emit --library-home "$FABER_LIBRARY_HOME" -t python --locale la "$SCRATCH/latin-consumer.fab" 2>&1)"; then
+if ! py_out="$("$FABER_BIN" emit --library-home "$FABER_LIBRARY_HOME" -t python "$SCRATCH/latin-consumer.fab" 2>&1)"; then
     echo "$py_out" >&2
     echo "check-locale-la: python emit failed" >&2
     exit 1

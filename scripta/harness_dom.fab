@@ -68,11 +68,11 @@ class FakeEvent {
     mut bool ctrl_key = false
     mut bool shift_key = false
     mut bool meta_key = false
-    mut int client_x = 0
-    mut int client_y = 0
-    mut int movement_x = 0
-    mut int movement_y = 0
-    mut int button = 0
+    mut signed client_x = 0
+    mut signed client_y = 0
+    mut signed movement_x = 0
+    mut signed movement_y = 0
+    mut signed button = 0
     mut bool primary = false
 }
 
@@ -118,8 +118,8 @@ class FakeDocument {
     mut list<FakeElement> children = empty
     mut FakeElement body
     mut FakeElement ∪ none active_element = null
-    mut int next_subscription_id = 1
-    mut map<int, SubscriptionRecord> active_subscriptions = empty
+    mut signed next_subscription_id = 1
+    mut map<signed, SubscriptionRecord> active_subscriptions = empty
 
     # The runtime-contract method bridge (webDomScope reads
     # document.querySelector; webDomSnapshot reads scope.root.querySelectorAll
@@ -140,7 +140,7 @@ class FakeScope {
 
 # The webDom* subscription handle — an id into the document registry.
 class FakeSubscription {
-    mut int id
+    mut signed id
 }
 
 # The typed hydration snapshot node (identity + tag name per data-pagina
@@ -161,7 +161,7 @@ class SubscriptionRecord {
 # The bounded-parser result (a parsed node + the next scan position).
 class ParseResult {
     mut FakeElement node
-    mut int next
+    mut signed next
 }
 
 # The binding-plan carrier shapes (the shim's MountedLike surface).
@@ -195,11 +195,11 @@ class FakeKeyboardState {
 }
 class FakePointerState {
     mut string kind
-    mut int x
-    mut int y
-    mut int movement_x
-    mut int movement_y
-    mut int button
+    mut signed x
+    mut signed y
+    mut signed movement_x
+    mut signed movement_y
+    mut signed button
     mut bool primary
 }
 class FakeFocusState {
@@ -282,7 +282,7 @@ fn element_text(FakeElement el) → string {
         return el.own_text
     }
     mut string accum ← el.own_text
-    mut int i ← 0
+    mut signed i ← 0
     for ∞ while i ≺ el.children.length() {
         accum ← accum + element_text(el.children[i])
         i ← i + 1
@@ -325,7 +325,7 @@ fn element_attr_has(FakeElement el, string name) → bool {
 fn element_attribute_shape(FakeElement el) → string {
     mut string accum ← ""
     let list<string> names ← el.attrs.keys()
-    mut int i ← 0
+    mut signed i ← 0
     for ∞ while i ≺ names.length() {
         let string ∪ none maybe_value ← el.attrs.get(names[i])
         if maybe_value not is none {
@@ -358,7 +358,7 @@ fn element_matches(FakeElement el, string selector) → bool {
     }
     if selector.length() ≥ 2 and selector.slice(0, 1) ≡ "[" and selector.slice(selector.length() - 1, selector.length()) ≡ "]" {
         let string inner ← selector.slice(1, selector.length() - 1)
-        let int eq ← index_of(inner, "=", 0)
+        let signed eq ← index_of(inner, "=", 0)
         if eq ≺ 0 {
             return element_attr_has(el, inner)
         }
@@ -400,14 +400,14 @@ fn element_query_all(FakeElement el, string selector) → list<FakeElement> {
 
 fn query_all_into(list<FakeElement> children, string selector) → list<FakeElement> {
     mut list<FakeElement> out ← empty
-    mut int i ← 0
+    mut signed i ← 0
     for ∞ while i ≺ children.length() {
         let FakeElement child ← children[i]
         if element_matches(child, selector) {
             out ← out.added(child)
         }
         let list<FakeElement> tail ← query_all_into(child.children, selector)
-        mut int j ← 0
+        mut signed j ← 0
         for ∞ while j ≺ tail.length() {
             out ← out.added(tail[j])
             j ← j + 1
@@ -430,7 +430,7 @@ fn element_remove(mut FakeElement child) → void {
         # A `mut` parameter does not compare against an element (SEM010);
         # the const name is the same node, so the identity test reads it.
         let FakeElement removed ← child
-        mut int i ← 0
+        mut signed i ← 0
         for ∞ while i ≺ certain.children.length() {
             if certain.children[i] ≢ removed {
                 kept.append(certain.children[i])
@@ -468,7 +468,7 @@ fn element_remove_listener(mut FakeElement el, string kind, (FakeEvent) → void
         if maybe not is none {
             let list<(FakeEvent) → void> handlers ← maybe
             mut list<(FakeEvent) → void> kept ← empty
-            mut int i ← 0
+            mut signed i ← 0
             for ∞ while i ≺ handlers.length() {
                 if handlers[i] ≢ handler {
                     kept.append(handlers[i])
@@ -485,7 +485,7 @@ fn element_dispatch(FakeElement el, FakeEvent event) → bool {
         let list<(FakeEvent) → void> ∪ none maybe ← el.listeners.get(event.kind)
         if maybe not is none {
             let list<(FakeEvent) → void> handlers ← maybe
-            mut int i ← 0
+            mut signed i ← 0
             for ∞ while i ≺ handlers.length() {
                 let (FakeEvent) → void h ← handlers[i]
                 h(event)
@@ -563,10 +563,10 @@ fn is_void_tag(string name) → bool {
 fn unescape_html(string text) → string {
     let string q ← "§"('"')
     mut string accum ← ""
-    mut int i ← 0
+    mut signed i ← 0
     for ∞ while i ≺ text.length() {
         mut string fragment ← text.slice(i, i + 1)
-        mut int step ← 1
+        mut signed step ← 1
         if not (i + 5 ≻ text.length()) and text.slice(i, i + 5) ≡ "&quot;" {
             fragment ← q
             step ← 5
@@ -593,11 +593,11 @@ fn unescape_html(string text) → string {
     return accum
 }
 
-fn index_of(string text, string needle, int start) → int {
+fn index_of(string text, string needle, signed start) → signed {
     if needle.length() ≡ 0 {
         return start
     }
-    mut int i ← start
+    mut signed i ← start
     for ∞ while i ≤ text.length() - needle.length() {
         if text.slice(i, i + needle.length()) ≡ needle {
             return i
@@ -610,9 +610,9 @@ fn index_of(string text, string needle, int start) → int {
 # Parse one element open-tag + subtree; null when the scan position does
 # not open an element (name empty or a closing tag). Mirrors the shim's
 # recursive-descent parseElement.
-fn parse_element(string html, int start) → ParseResult ∪ none {
+fn parse_element(string html, signed start) → ParseResult ∪ none {
     let string q ← "§"('"')
-    mut int j ← start + 1
+    mut signed j ← start + 1
     mut string name ← ""
     mut bool name_scan ← true
     for ∞ while j ≺ html.length() and name_scan {
@@ -725,7 +725,7 @@ fn parse_element(string html, int start) → ParseResult ∪ none {
                     j ← j + 1
                 }
             } else {
-                let int end ← index_of(html, "<", j)
+                let signed end ← index_of(html, "<", j)
                 if end ≺ 0 {
                     let string text ← html.slice(j, html.length())
                     if text.length() ≻ 0 {
@@ -750,7 +750,7 @@ fn parse_element(string html, int start) → ParseResult ∪ none {
 # Parse a serializer-shaped markup string into top-level nodes.
 fn parse_fragment(string html) → list<FakeElement> {
     mut list<FakeElement> nodes ← empty
-    mut int i ← 0
+    mut signed i ← 0
     for ∞ while i ≺ html.length() {
         if html.slice(i, i + 1) ≡ "<" {
             let ParseResult ∪ none parsed ← parse_element(html, i)
@@ -762,7 +762,7 @@ fn parse_fragment(string html) → list<FakeElement> {
                 i ← i + 1
             }
         } else {
-            let int end ← index_of(html, "<", i)
+            let signed end ← index_of(html, "<", i)
             if end ≺ 0 {
                 let string text ← html.slice(i, html.length())
                 if text.length() ≻ 0 {
@@ -832,7 +832,7 @@ fn web_dom_snapshot(FakeScope ∪ none scope) → list<FakeNodus> ∪ none {
     let FakeScope certain ← scope
     let list<FakeElement> nodes ← element_query_all(certain.root, "[data-pagina]")
     mut list<FakeNodus> out ← empty
-    mut int i ← 0
+    mut signed i ← 0
     for ∞ while i ≺ nodes.length() {
         out.append(FakeNodus { identity = nodes[i].data_pagina, tag = nodes[i].tagName.lowercase() })
         i ← i + 1
@@ -927,7 +927,7 @@ fn web_dom_prevent_default(mut FakeEvent event) → FakeEvent {
 # ---------------------------------------------------------------------------
 
 fn find_child_by_identity(list<FakeElement> children, string identity) → FakeElement ∪ none {
-    mut int i ← 0
+    mut signed i ← 0
     for ∞ while i ≺ children.length() {
         if children[i].data_pagina ≡ identity {
             return children[i]
@@ -941,7 +941,7 @@ fn stamp_subtree(mut FakeElement node, string token) → void {
     if node.data_pagina ≢ "" {
         node.token ← token
     }
-    mut int i ← 0
+    mut signed i ← 0
     for ∞ while i ≺ node.children.length() {
         stamp_subtree(mut node.children[i], token)
         i ← i + 1
@@ -967,7 +967,7 @@ fn clone_node(FakeElement node) → FakeElement {
     clone.value ← node.value
     clone.data_pagina ← node.data_pagina
     let list<string> names ← node.attrs.keys()
-    mut int i ← 0
+    mut signed i ← 0
     for ∞ while i ≺ names.length() {
         let string ∪ none maybe_value ← node.attrs.get(names[i])
         if maybe_value not is none {
@@ -977,13 +977,13 @@ fn clone_node(FakeElement node) → FakeElement {
         i ← i + 1
     }
     let list<string> class_names ← class_list_names(node.class_list)
-    mut int j ← 0
+    mut signed j ← 0
     for ∞ while j ≺ class_names.length() {
         class_list_add(mut clone.class_list, class_names[j])
         j ← j + 1
     }
     clone.token ← node.token
-    mut int k ← 0
+    mut signed k ← 0
     for ∞ while k ≺ node.children.length() {
         mut FakeElement kid ← clone_node(node.children[k])
         element_append_child(mut clone, mut kid)
@@ -992,7 +992,7 @@ fn clone_node(FakeElement node) → FakeElement {
     return clone
 }
 
-fn find_match(list<FakeElement> children, string t_id, int k) → FakeElement ∪ none {
+fn find_match(list<FakeElement> children, string t_id, signed k) → FakeElement ∪ none {
     if t_id ≢ "" {
         return find_child_by_identity(children, t_id)
     }
@@ -1011,7 +1011,7 @@ fn find_match(list<FakeElement> children, string t_id, int k) → FakeElement �
 # holds for the proof corpus; recorded).
 fn sync_region(mut FakeElement parent, list<FakeElement> target, map<string, string> plan, bool stamp) → void {
     mut list<FakeElement> rebuilt ← empty
-    mut int k ← 0
+    mut signed k ← 0
     for ∞ while k ≺ target.length() {
         let FakeElement t ← target[k]
         let string t_id ← t.data_pagina
@@ -1059,7 +1059,7 @@ fn execute_mount_plan(mut FakeDocument doc, string selector, MountedLike mounted
     mut FakeElement root ← resolve_region(mut doc, selector)
     let list<FakeElement> target ← parse_fragment(mounted.markup)
     mut map<string, string> plan ← empty
-    mut int i ← 0
+    mut signed i ← 0
     for ∞ while i ≺ mounted.bindings.length() {
         plan.put(mounted.bindings[i].identity, mounted.bindings[i].status)
         i ← i + 1
@@ -1072,7 +1072,7 @@ fn bind_region_subscriptions(mut FakeDocument doc, string selector, MountedLike 
     let FakeElement root ← resolve_region(mut doc, selector)
     let list<FakeElement> nodes ← element_query_all(root, "[data-pagina]")
     mut list<FakeSubscription> subs ← empty
-    mut int i ← 0
+    mut signed i ← 0
     for ∞ while i ≺ mounted.subscriptions.length() {
         let FakeElement ∪ none node ← find_child_by_identity(nodes, mounted.subscriptions[i].identity)
         if node not is none {

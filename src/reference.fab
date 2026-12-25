@@ -159,18 +159,18 @@ fn layout_prose(LayoutProseProps props) → pagina.View {
 
 @ public
 class HeadingProps {
-    mut int level
+    mut signed level
     mut string text
 }
 
 @ public
-fn heading_props(int level, string text) → HeadingProps {
+fn heading_props(signed level, string text) → HeadingProps {
     return HeadingProps { level = level, text = text }
 }
 
 # Fail-safe 1..6 — h0/h7 never emit (exempla-asserted).
 @ public
-fn clamped_level(int level) → int {
+fn clamped_level(signed level) → signed {
     if level ≺ 1 then return 1
     if level ≻ 6 then return 6
     return level
@@ -178,7 +178,7 @@ fn clamped_level(int level) → int {
 
 @ public
 fn typography_heading(HeadingProps props) → pagina.View {
-    let int level ← clamped_level(props.level)
+    let signed level ← clamped_level(props.level)
     return pagina.element_full(
         pagina.new_identity("ref-typography-heading-" + "§"(level)),
         pagina.html_space(),
@@ -389,7 +389,7 @@ fn table_props(string name, string caption, list<string> headers, list<TableRow>
 @ public
 fn table_header_cells(string name, list<string> headers) → list<pagina.View> {
     mut list<pagina.View> cells ← empty
-    mut int i ← 0
+    mut signed i ← 0
     for ∞ while i ≺ headers.length() {
         cells.append(pagina.element_full(
             pagina.new_identity("ref-table-" + name + "-header-" + "§"(i)),
@@ -406,9 +406,9 @@ fn table_header_cells(string name, list<string> headers) → list<pagina.View> {
 
 # 0-based identities ref-table-<name>-cell-<r>-<c>.
 @ public
-fn table_body_cells(string name, int row, list<string> cells) → list<pagina.View> {
+fn table_body_cells(string name, signed row, list<string> cells) → list<pagina.View> {
     mut list<pagina.View> tds ← empty
-    mut int i ← 0
+    mut signed i ← 0
     for ∞ while i ≺ cells.length() {
         tds.append(pagina.element_full(
             pagina.new_identity("ref-table-" + name + "-cell-" + "§"(row) + "-" + "§"(i)),
@@ -443,7 +443,7 @@ fn table(TableProps props) → pagina.View {
         ) ]
     ))
     mut list<pagina.View> body_rows ← empty
-    mut int r ← 0
+    mut signed r ← 0
     for ∞ while r ≺ props.rows.length() {
         let TableRow row ← props.rows[r]
         body_rows.append(pagina.element_view(
@@ -532,7 +532,7 @@ fn segmented_live_region() → pagina.View {
 @ public
 fn segmented_options(SegmentedProps props) → list<pagina.View> {
     mut list<pagina.View> options ← empty
-    mut int i ← 1
+    mut signed i ← 1
     for ∞ while i ≼ props.options.length() {
         let string identity ← "ref-seg-" + props.name + "-" + "§"(i)
         let string option ← props.options[i - 1]

@@ -8,7 +8,7 @@ import from "pagina:browser"
 import from "pagina:web"
 
 class Counter {
-    mut int count
+    mut signed count
 }
 
 fn button(string identity, string label) → pagina.View {

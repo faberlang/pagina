@@ -220,7 +220,7 @@ fn select(SelectProps props) → pagina.View {
         attributes.append(pagina.Attribute { name = "aria-describedby", value = "form-error-" + props.name })
     }
     mut list<pagina.View> children ← empty
-    mut int i ← 0
+    mut signed i ← 0
     for ∞ while i ≺ props.options.length() {
         children.append(pagina.element_view(pagina.html_space(), "option", [ pagina.text_view(props.options[i]) ]))
         i ← i + 1

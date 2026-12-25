@@ -94,7 +94,7 @@ fn chart_tokens_dark() → list<pagina.Token> {
 # (Stage 3); this benchmark is static composition only.
 
 @ public
-fn bar_meter(string label, string value, int width) → pagina.View {
+fn bar_meter(string label, string value, signed width) → pagina.View {
     # The Property below (aria-valuenow) is a browser-lane DOM property:
     # carried in the tree, NOT serialized statically (Stage 1 static
     # posture; the data-prop: marker is superseded).
