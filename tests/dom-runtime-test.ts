@@ -20,11 +20,15 @@ import {
   webDomRequire,
   webDomRequestPointerLock,
   webDomScope,
+  webDomScopeDispose,
   webDomSnapshot,
   webDomTextSet,
   webDomUnsubscribe,
   webDomValue,
   webDomValueSet,
+  webDomWsClose,
+  webDomWsConnect,
+  webDomWsSend,
   webDomExitPointerLock,
 } from "../runtime/dom";
 
@@ -517,6 +521,333 @@ async function main(): Promise<void> {
     }
   } finally {
     globalThis.fetch = oldFetch;
+  }
+
+  testWebSocket(root);
+}
+
+class FakeWebSocket {
+  static readonly CONNECTING = 0;
+  static readonly OPEN = 1;
+  static readonly CLOSING = 2;
+  static readonly CLOSED = 3;
+
+  readonly OPEN = 1;
+  readyState = FakeWebSocket.CONNECTING;
+  readonly sent: string[] = [];
+  closeCount = 0;
+  throwOnSend = false;
+  syncCloseEvent = false;
+  readonly listeners = new Map<string, Set<(event: unknown) => void>>();
+
+  constructor(readonly url: string) {}
+
+  addEventListener(name: string, handler: (event: unknown) => void): void {
+    const handlers = this.listeners.get(name) ?? new Set<(event: unknown) => void>();
+    handlers.add(handler);
+    this.listeners.set(name, handlers);
+  }
+
+  removeEventListener(name: string, handler: (event: unknown) => void): void {
+    this.listeners.get(name)?.delete(handler);
+  }
+
+  send(payload: string): void {
+    if (this.throwOnSend) {
+      throw new Error("send failure");
+    }
+    this.sent.push(payload);
+  }
+
+  close(): void {
+    this.closeCount += 1;
+    this.readyState = FakeWebSocket.CLOSED;
+    if (this.syncCloseEvent) {
+      this.dispatch("close", new FakeEvent("close"));
+    }
+  }
+
+  listenerCount(): number {
+    let total = 0;
+    for (const handlers of this.listeners.values()) {
+      total += handlers.size;
+    }
+    return total;
+  }
+
+  dispatch(name: string, event: unknown): void {
+    for (const handler of Array.from(this.listeners.get(name) ?? [])) {
+      handler(event);
+    }
+  }
+
+  emitOpen(): void {
+    this.readyState = FakeWebSocket.OPEN;
+    this.dispatch("open", new FakeEvent("open"));
+  }
+
+  emitMessage(data: unknown): void {
+    this.dispatch("message", { type: "message", data });
+  }
+
+  emitError(): void {
+    this.dispatch("error", new FakeEvent("error"));
+  }
+
+  emitClose(): void {
+    this.readyState = FakeWebSocket.CLOSED;
+    this.dispatch("close", new FakeEvent("close"));
+  }
+}
+
+class FakePropertyWebSocket {
+  readonly OPEN = 1;
+  readyState = 0;
+  readonly sent: string[] = [];
+  closeCount = 0;
+  onopen: ((event: unknown) => void) | null = null;
+  onmessage: ((event: unknown) => void) | null = null;
+  onerror: ((event: unknown) => void) | null = null;
+  onclose: ((event: unknown) => void) | null = null;
+
+  constructor(readonly url: string) {}
+
+  send(payload: string): void {
+    this.sent.push(payload);
+  }
+
+  close(): void {
+    this.closeCount += 1;
+    this.readyState = 3;
+  }
+}
+
+function testWebSocket(root: FakeElement): void {
+  const globalObj = globalThis as unknown as { WebSocket?: unknown };
+  const oldWebSocket = globalObj.WebSocket;
+
+  try {
+    // 1. Unavailable WebSocket degrades cleanly without throwing.
+    globalObj.WebSocket = undefined;
+    const unavailScope = webDomScope("", root as unknown as ParentNode);
+    const unavailStatuses: string[] = [];
+    const unavailHandle = webDomWsConnect(
+      unavailScope,
+      "wss://example.test/ws",
+      () => {
+        throw new Error("unavailable WebSocket should not deliver messages");
+      },
+      (status) => unavailStatuses.push(status),
+    );
+    assert(unavailHandle === 0, "ws_connect returns 0 when WebSocket is unavailable");
+    assert(unavailStatuses.length === 1 && unavailStatuses[0] === "error", "ws_connect reports error when WebSocket is unavailable");
+    assert(!webDomWsSend(unavailHandle, "hello"), "ws_send returns false on unavailable handle 0");
+    webDomWsClose(unavailHandle);
+
+    // 2. Constructor throw degrades cleanly without throwing.
+    globalObj.WebSocket = class ThrowingWebSocket {
+      constructor() {
+        throw new Error("blocked");
+      }
+    };
+    const throwStatuses: string[] = [];
+    const throwHandle = webDomWsConnect(
+      unavailScope,
+      "invalid://url",
+      () => {},
+      (status) => throwStatuses.push(status),
+    );
+    assert(throwHandle === 0, "ws_connect returns 0 when constructor throws");
+    assert(throwStatuses.length === 1 && throwStatuses[0] === "error", "ws_connect reports error when constructor throws");
+    assert(!webDomWsSend(throwHandle, "hello"), "ws_send returns false after constructor failure");
+    webDomWsClose(throwHandle);
+
+    // 3. Connect, status transitions, inbound message dispatch, and outbound send.
+    const created: FakeWebSocket[] = [];
+    globalObj.WebSocket = class MockWebSocket extends FakeWebSocket {
+      constructor(url: string) {
+        super(url);
+        created.push(this);
+      }
+    };
+
+    const wsScope = webDomScope("", root as unknown as ParentNode);
+    const messages: string[] = [];
+    const statuses: string[] = [];
+    const handle = webDomWsConnect(
+      wsScope,
+      "wss://stream.example.test/events",
+      (payload) => messages.push(payload),
+      (status) => statuses.push(status),
+    );
+    assert(handle > 0, "ws_connect returns a positive connection handle");
+    assert(created.length === 1 && created[0].url === "wss://stream.example.test/events", "ws_connect constructs WebSocket with url");
+    assert(statuses.length === 1 && statuses[0] === "connecting", "ws_connect emits initial connecting status");
+
+    const sock = created[0];
+    assert(!webDomWsSend(handle, "too-early"), "ws_send returns false while CONNECTING");
+    assert(sock.sent.length === 0, "ws_send does not send while CONNECTING");
+
+    sock.emitOpen();
+    assert(statuses[1] === "open", "ws_connect reports open status");
+    assert(webDomWsSend(handle, "ping"), "ws_send returns true when OPEN");
+    assert(sock.sent.length === 1 && sock.sent[0] === "ping", "ws_send forwards payload to socket");
+
+    sock.emitMessage("pong");
+    sock.emitMessage(new TextEncoder().encode("binary-utf8").buffer);
+    assert(messages.length === 2 && messages[0] === "pong" && messages[1] === "binary-utf8", "ws_connect dispatches inbound messages");
+
+    sock.throwOnSend = true;
+    assert(!webDomWsSend(handle, "boom"), "ws_send returns false cleanly if socket.send throws");
+    sock.throwOnSend = false;
+
+    assert(!webDomWsSend(-1, "bad") && !webDomWsSend(999999, "bad"), "ws_send returns false for unknown handles");
+
+    sock.emitError();
+    assert(statuses[2] === "error", "ws_connect reports error status");
+
+    // 4. Remote close transitions to closed, cleans up handlers, and makes ws_close idempotent.
+    sock.emitClose();
+    assert(statuses.length === 4 && statuses[3] === "closed", "ws_connect reports closed on remote close");
+    assert(sock.listenerCount() === 0, "remote close removes all socket event listeners");
+    assert(!webDomWsSend(handle, "after-close"), "ws_send returns false after remote close");
+    webDomWsClose(handle);
+    assert(statuses.length === 4 && sock.closeCount === 0, "ws_close after remote close is an idempotent no-op");
+
+    // 5. Explicit ws_close is idempotent, removes listeners, and suppresses stale events.
+    const explicitStatuses: string[] = [];
+    const explicitMessages: string[] = [];
+    const explicitHandle = webDomWsConnect(
+      wsScope,
+      "wss://stream.example.test/explicit",
+      (payload) => explicitMessages.push(payload),
+      (status) => explicitStatuses.push(status),
+    );
+    const explicitSock = created[1];
+    explicitSock.syncCloseEvent = true;
+    explicitSock.emitOpen();
+    webDomWsClose(explicitHandle);
+    assert(explicitSock.closeCount === 1, "ws_close calls socket.close once");
+    assert(explicitSock.listenerCount() === 0, "ws_close removes all socket listeners");
+    assert(
+      explicitStatuses.length === 3 &&
+        explicitStatuses[0] === "connecting" &&
+        explicitStatuses[1] === "open" &&
+        explicitStatuses[2] === "closed",
+      "ws_close reports closed once even if socket.close dispatches synchronous close",
+    );
+    webDomWsClose(explicitHandle);
+    assert(explicitSock.closeCount === 1 && explicitStatuses.length === 3, "second ws_close is idempotent");
+    assert(!webDomWsSend(explicitHandle, "stale"), "ws_send returns false after explicit ws_close");
+    explicitSock.emitMessage("stale-msg");
+    explicitSock.emitError();
+    explicitSock.emitClose();
+    assert(explicitMessages.length === 0 && explicitStatuses.length === 3, "stale events after ws_close are suppressed");
+
+    // 6. Scope teardown automatically closes active connections without double-firing closed ones.
+    const teardownScope = webDomScope("", root as unknown as ParentNode);
+    const s1Statuses: string[] = [];
+    const s2Statuses: string[] = [];
+    const s3Statuses: string[] = [];
+    const h1 = webDomWsConnect(teardownScope, "wss://stream.example.test/1", () => {}, (s) => s1Statuses.push(s));
+    const h2 = webDomWsConnect(teardownScope, "wss://stream.example.test/2", () => {}, (s) => s2Statuses.push(s));
+    const h3 = webDomWsConnect(teardownScope, "wss://stream.example.test/3", () => {}, (s) => s3Statuses.push(s));
+    const sock1 = created[2];
+    const sock2 = created[3];
+    const sock3 = created[4];
+    sock1.emitOpen();
+    sock2.emitOpen();
+    webDomWsClose(h3);
+    assert(s3Statuses.join(",") === "connecting,closed", "pre-teardown close reports closed once");
+
+    webDomScopeDispose(teardownScope);
+    assert(sock1.closeCount === 1 && sock1.listenerCount() === 0, "scope dispose closes first active connection and detaches handlers");
+    assert(sock2.closeCount === 1 && sock2.listenerCount() === 0, "scope dispose closes second active connection and detaches handlers");
+    assert(sock3.closeCount === 1, "scope dispose does not re-close already closed connection");
+    assert(s1Statuses.join(",") === "connecting,open,closed", "scope dispose emits closed on first active connection");
+    assert(s2Statuses.join(",") === "connecting,open,closed", "scope dispose emits closed on second active connection");
+    assert(s3Statuses.join(",") === "connecting,closed", "scope dispose does not double-fire pre-closed connection");
+    assert(!webDomWsSend(h1, "x") && !webDomWsSend(h2, "y"), "ws_send returns false after scope teardown");
+
+    // Repeat teardown is idempotent, and connecting on a disposed scope fails closed.
+    teardownScope.dispose?.();
+    assert(sock1.closeCount === 1 && sock2.closeCount === 1, "repeat scope dispose is idempotent");
+    const postDisposeStatuses: string[] = [];
+    const postDisposeHandle = webDomWsConnect(
+      teardownScope,
+      "wss://stream.example.test/after",
+      () => {},
+      (s) => postDisposeStatuses.push(s),
+    );
+    assert(postDisposeHandle === 0, "ws_connect on disposed scope returns 0");
+    assert(created.length === 5, "ws_connect on disposed scope does not construct WebSocket");
+    assert(postDisposeStatuses.join(",") === "closed", "ws_connect on disposed scope emits closed");
+
+    // 7. scope.dispose() shorthand also tears down active connections.
+    const methodScope = webDomScope("", root as unknown as ParentNode);
+    const mStatuses: string[] = [];
+    const mh = webDomWsConnect(methodScope, "wss://stream.example.test/method", () => {}, (s) => mStatuses.push(s));
+    const mSock = created[5];
+    mSock.emitOpen();
+    methodScope.dispose?.();
+    assert(mSock.closeCount === 1 && mStatuses.join(",") === "connecting,open,closed", "scope.dispose closes active connection");
+    assert(!webDomWsSend(mh, "after-method-dispose"), "ws_send returns false after scope.dispose");
+
+    // 8. Re-entrant scope teardown inside on_status("connecting") cleans up cleanly.
+    const reentrantScope = webDomScope("", root as unknown as ParentNode);
+    const rStatuses: string[] = [];
+    const reentrantHandle = webDomWsConnect(
+      reentrantScope,
+      "wss://stream.example.test/reentrant",
+      () => {},
+      (status) => {
+        rStatuses.push(status);
+        if (status === "connecting") {
+          webDomScopeDispose(reentrantScope);
+        }
+      },
+    );
+    assert(reentrantHandle > 0, "re-entrant ws_connect still returns positive handle id");
+    const rSock = created[6];
+    assert(rSock.closeCount === 1 && rSock.listenerCount() === 0, "re-entrant teardown cleans up socket");
+    assert(rStatuses.join(",") === "connecting,closed", "re-entrant teardown emits connecting then closed");
+    assert(!webDomWsSend(reentrantHandle, "x"), "re-entrantly closed handle rejects ws_send");
+
+    // 9. Minimal property-callback mock (without addEventListener) is supported and cleared on close.
+    const propSockets: FakePropertyWebSocket[] = [];
+    globalObj.WebSocket = class MockPropertyWebSocket extends FakePropertyWebSocket {
+      constructor(url: string) {
+        super(url);
+        propSockets.push(this);
+      }
+    };
+    const propScope = webDomScope("", root as unknown as ParentNode);
+    const propMessages: string[] = [];
+    const propStatuses: string[] = [];
+    const propHandle = webDomWsConnect(
+      propScope,
+      "wss://stream.example.test/prop",
+      (payload) => propMessages.push(payload),
+      (status) => propStatuses.push(status),
+    );
+    const propSock = propSockets[0];
+    propSock.readyState = 1;
+    propSock.onopen?.(new FakeEvent("open"));
+    propSock.onmessage?.({ data: "prop-msg" });
+    assert(webDomWsSend(propHandle, "prop-out"), "property-callback mock supports ws_send");
+    assert(propMessages.join(",") === "prop-msg", "property-callback mock delivers inbound messages");
+    webDomWsClose(propHandle);
+    assert(
+      propSock.closeCount === 1 &&
+        propSock.onopen === null &&
+        propSock.onmessage === null &&
+        propSock.onerror === null &&
+        propSock.onclose === null,
+      "property-callback mock clears handler properties on close",
+    );
+    assert(propStatuses.join(",") === "connecting,open,closed", "property-callback mock emits expected statuses");
+  } finally {
+    globalObj.WebSocket = oldWebSocket;
   }
 }
 
