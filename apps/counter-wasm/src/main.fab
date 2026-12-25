@@ -6,7 +6,7 @@ locale = "en"
 
 import from "pagina:wasm"
 
-fn render(int count) → void {
+fn render(signed count) → void {
     wasm.state_set_int("count", count)
     wasm.dom_text_set(".count", "§"(count))
 }

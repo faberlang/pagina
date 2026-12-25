@@ -255,7 +255,7 @@ fn svg_node(string tag_name, list<Attribute> attributes, list<View> children) �
 
 class SvgCursor {
     let string src
-    mut int pos
+    mut signed pos
 }
 
 fn svg_is_ws(string ch) → bool {
@@ -263,7 +263,7 @@ fn svg_is_ws(string ch) → bool {
 }
 
 fn svg_skip_ws(mut SvgCursor c) → void {
-    let int n ← c.src.length()
+    let signed n ← c.src.length()
     for ∞ while c.pos ≺ n {
         let string ch ← c.src.slice(c.pos, c.pos + 1) ⊥ ""
         if ¬ svg_is_ws(ch) then return
@@ -277,8 +277,8 @@ fn svg_peek(SvgCursor c) → string {
 }
 
 fn svg_read_name(mut SvgCursor c) → string {
-    let int start ← c.pos
-    let int n ← c.src.length()
+    let signed start ← c.pos
+    let signed n ← c.src.length()
     for ∞ while c.pos ≺ n {
         let string ch ← c.src.slice(c.pos, c.pos + 1) ⊥ ""
         if svg_is_ws(ch) or ch ≡ "=" or ch ≡ "/" or ch ≡ ">" or ch ≡ "<" then break
@@ -322,8 +322,8 @@ fn svg_read_quoted(mut SvgCursor c) → string ∪ none {
     let string dq ← "§"('"')
     if q ≢ dq and q ≢ "'" then return null
     c.pos ← c.pos + 1
-    let int start ← c.pos
-    let int n ← c.src.length()
+    let signed start ← c.pos
+    let signed n ← c.src.length()
     for ∞ while c.pos ≺ n {
         let string ch ← c.src.slice(c.pos, c.pos + 1) ⊥ ""
         if ch ≡ q {
@@ -338,7 +338,7 @@ fn svg_read_quoted(mut SvgCursor c) → string ∪ none {
 
 fn svg_parse_attrs(mut SvgCursor c) → list<Attribute> ∪ none {
     mut list<Attribute> attrs ← []
-    let int n ← c.src.length()
+    let signed n ← c.src.length()
     for ∞ while c.pos ≺ n {
         svg_skip_ws(mut c)
         let string ch ← svg_peek(c)
@@ -360,9 +360,9 @@ fn svg_parse_attrs(mut SvgCursor c) → list<Attribute> ∪ none {
     return null
 }
 
-fn svg_parse_children(mut SvgCursor c, string closing_tag, int depth) → list<View> ∪ none {
+fn svg_parse_children(mut SvgCursor c, string closing_tag, signed depth) → list<View> ∪ none {
     mut list<View> children ← []
-    let int n ← c.src.length()
+    let signed n ← c.src.length()
     for ∞ while c.pos ≺ n {
         if svg_peek(c) ≡ "<" {
             let string next ← c.src.slice(c.pos + 1, c.pos + 2) ⊥ ""
@@ -378,7 +378,7 @@ fn svg_parse_children(mut SvgCursor c, string closing_tag, int depth) → list<V
             if child ≡ null then return null
             children.append(child)
         } else {
-            let int start ← c.pos
+            let signed start ← c.pos
             for ∞ while c.pos ≺ n and svg_peek(c) ≢ "<" {
                 c.pos ← c.pos + 1
             }
@@ -389,7 +389,7 @@ fn svg_parse_children(mut SvgCursor c, string closing_tag, int depth) → list<V
     return null
 }
 
-fn svg_parse_element(mut SvgCursor c, int depth) → View ∪ none {
+fn svg_parse_element(mut SvgCursor c, signed depth) → View ∪ none {
     if depth ≻ 64 then return null
     if svg_peek(c) ≢ "<" then return null
     c.pos ← c.pos + 1
@@ -728,7 +728,7 @@ fn core_tokens() → list<string> {
 @ public
 fn token_property_name(string name) → string {
     mut string accum ← "--"
-    mut int i ← 0
+    mut signed i ← 0
     for ∞ while i ≺ name.length() {
         let string c ← name.slice(i, i + 1) ⊥ ""
         if c ≡ "." {
@@ -789,12 +789,12 @@ fn theme_css(Theme theme) → string ∪ none {
 fn theme_style(Theme theme) → Style ∪ none {
     if ¬ theme_has_core_tokens(theme) then return null
     mut list<Declaration> declarations ← empty
-    mut int i ← 0
+    mut signed i ← 0
     for ∞ while i ≺ theme.tokens.length() {
         let Token token ← theme.tokens[i]
         if ¬ token_name_valid(token.name) then return null
         mut bool duplicate ← false
-        mut int j ← 0
+        mut signed j ← 0
         for ∞ while j ≺ i {
             let Token prior ← theme.tokens[j]
             if prior.name ≡ token.name {
@@ -893,11 +893,11 @@ fn order(string identity, list<string> depends) → Order {
 @ public
 fn deduplicated_bundles(list<Bundle> bundles) → list<Bundle> ∪ none {
     mut list<Bundle> unique ← empty
-    mut int i ← 0
+    mut signed i ← 0
     for ∞ while i ≺ bundles.length() {
         let Bundle bundle ← bundles[i]
         mut bool duplicate ← false
-        mut int j ← 0
+        mut signed j ← 0
         for ∞ while j ≺ i {
             let Bundle prior ← bundles[j]
             if prior.identity ≡ bundle.identity {
@@ -928,11 +928,11 @@ fn in_list(list<string> collection, string name) → bool {
 # are unknowable) — the topo fails closed.
 @ public
 fn dependencies_met(list<Order> orders, string identity, list<string> placed) → bool {
-    mut int i ← 0
+    mut signed i ← 0
     for ∞ while i ≺ orders.length() {
         let Order order ← orders[i]
         if order.identity ≡ identity {
-            mut int j ← 0
+            mut signed j ← 0
             for ∞ while j ≺ order.depends.length() {
                 if ¬ in_list(placed, order.depends[j]) then return false
                 j ← j + 1
@@ -955,7 +955,7 @@ fn topological_order(list<Order> orders, list<string> identities) → list<strin
     mut list<string> remaining ← copy identities
     for ∞ while remaining.length() ≻ 0 {
         mut list<string> ready ← empty
-        mut int i ← 0
+        mut signed i ← 0
         for ∞ while i ≺ remaining.length() {
             if dependencies_met(orders, remaining[i], ordered) {
                 ready.append(remaining[i])
@@ -967,7 +967,7 @@ fn topological_order(list<Order> orders, list<string> identities) → list<strin
         let string chosen ← ready[0]
         ordered.append(chosen)
         mut list<string> next ← empty
-        mut int j ← 0
+        mut signed j ← 0
         for ∞ while j ≺ remaining.length() {
             if remaining[j] ≢ chosen {
                 next.append(remaining[j])
@@ -986,7 +986,7 @@ fn topological_order(list<Order> orders, list<string> identities) → list<strin
 # and escape into markup.
 @ public
 fn unclean_style_text(string text) → bool {
-    mut int i ← 0
+    mut signed i ← 0
     for ∞ while i ≺ text.length() {
         # In bounds, so the default is unreachable; `{` keeps a failed slice
         # fail-closed (reported unclean).
@@ -1056,7 +1056,7 @@ fn assemble(Theme theme, Style ∪ none reset, list<Bundle> components, list<Ord
     if unique_components ⊨ none then return null
     let list<Bundle> empty_components ← empty
     let list<Bundle> final_components ← unique_components coalesce empty_components
-    mut int ci ← 0
+    mut signed ci ← 0
     for ∞ while ci ≺ final_components.length() {
         if ¬ style_valid(final_components[ci].style) then return null
         ci ← ci + 1
@@ -1068,13 +1068,13 @@ fn assemble(Theme theme, Style ∪ none reset, list<Bundle> components, list<Ord
     if unique_bundles ⊨ none then return null
     let list<Bundle> empty_bundles ← empty
     let list<Bundle> final_bundles ← unique_bundles coalesce empty_bundles
-    mut int li ← 0
+    mut signed li ← 0
     for ∞ while li ≺ final_bundles.length() {
         if ¬ style_valid(final_bundles[li].style) then return null
         li ← li + 1
     }
     mut list<string> identities ← empty
-    mut int m ← 0
+    mut signed m ← 0
     for ∞ while m ≺ final_bundles.length() {
         identities.append(final_bundles[m].identity)
         m ← m + 1
@@ -1099,14 +1099,14 @@ fn assemble(Theme theme, Style ∪ none reset, list<Bundle> components, list<Ord
     for from tokens.rules let rule {
         rules.append(rule)
     }
-    mut int idx ← 0
+    mut signed idx ← 0
     for ∞ while idx ≺ final_components.length() {
         for from final_components[idx].style.rules let rule {
             rules.append(rule)
         }
         idx ← idx + 1
     }
-    mut int ord ← 0
+    mut signed ord ← 0
     for ∞ while ord ≺ libraries.length() {
         let Style ∪ none style ← bundle_for(libraries[ord], final_bundles)
         if style ⊨ none then return null

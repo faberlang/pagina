@@ -87,7 +87,7 @@ fn valid_tag_name(string name) → bool {
     # surface, which admits list<T> receivers only. The text-family fold is
     # the covering form a future need would admit; the explicit loop stays
     # until then.
-    mut int i ← 1
+    mut signed i ← 1
     for ∞ while i ≺ name.length() {
         let string ch ← name.slice(i, i + 1) ⊥ " "
         if ¬ tag_chars.contains(ch) then return false
@@ -108,7 +108,7 @@ fn valid_attribute_name(string name) → bool {
     # valid_tag_name — string-char fold over the indexed string, outside
     # the list<T>-receiver all/any surface; stays until a text-family twin
     # is admitted.
-    mut int i ← 0
+    mut signed i ← 0
     for ∞ while i ≺ name.length() {
         let string ch ← name.slice(i, i + 1) ⊥ " "
         if ¬ attr_chars.contains(ch) then return false

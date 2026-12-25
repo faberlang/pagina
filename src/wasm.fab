@@ -12,33 +12,33 @@ locale = "en"
 # --- DOM queries ------------------------------------------------------
 
 @ public
-fn dom_document_element() → int {
-    return call 'runtime:dom_document_element' ↦ int
+fn dom_document_element() → signed {
+    return call 'runtime:dom_document_element' ↦ signed
 }
 
 @ public
-fn dom_body() → int {
-    return call 'runtime:dom_body' ↦ int
+fn dom_body() → signed {
+    return call 'runtime:dom_body' ↦ signed
 }
 
 @ public
-fn dom_query(string selector) → int {
-    return call 'runtime:dom_query' (selector) ↦ int
+fn dom_query(string selector) → signed {
+    return call 'runtime:dom_query' (selector) ↦ signed
 }
 
 @ public
-fn dom_query_in(string parent, string selector) → int {
-    return call 'runtime:dom_query_in' ([parent, selector]) ↦ int
+fn dom_query_in(string parent, string selector) → signed {
+    return call 'runtime:dom_query_in' ([parent, selector]) ↦ signed
 }
 
 @ public
-fn dom_all(string selector) → list<int> {
-    return call 'runtime:dom_all' (selector) ↦ list<int>
+fn dom_all(string selector) → list<signed> {
+    return call 'runtime:dom_all' (selector) ↦ list<signed>
 }
 
 @ public
-fn dom_all_in(string parent, string selector) → list<int> {
-    return call 'runtime:dom_all_in' ([parent, selector]) ↦ list<int>
+fn dom_all_in(string parent, string selector) → list<signed> {
+    return call 'runtime:dom_all_in' ([parent, selector]) ↦ list<signed>
 }
 
 # --- DOM reads & mutations --------------------------------------------
@@ -116,13 +116,13 @@ fn dom_style_set(string target, string prop, string value) → void {
 # --- DOM subtree creation & patching ----------------------------------
 
 @ public
-fn dom_create(string tag, string text) → int {
-    return call 'runtime:dom_create' ([tag, text]) ↦ int
+fn dom_create(string tag, string text) → signed {
+    return call 'runtime:dom_create' ([tag, text]) ↦ signed
 }
 
 @ public
-fn dom_create_with_class(string tag, string text, string class_name) → int {
-    return call 'runtime:dom_create' ([tag, text, class_name]) ↦ int
+fn dom_create_with_class(string tag, string text, string class_name) → signed {
+    return call 'runtime:dom_create' ([tag, text, class_name]) ↦ signed
 }
 
 @ public
@@ -193,12 +193,12 @@ fn storage_set(string key, string value) → void {
 # --- Ephemeral host state ---------------------------------------------
 
 @ public
-fn state_get_int(string key) → int {
-    return call 'runtime:state_get_int' (key) ↦ int
+fn state_get_int(string key) → signed {
+    return call 'runtime:state_get_int' (key) ↦ signed
 }
 
 @ public
-fn state_set_int(string key, int val) → void {
+fn state_set_int(string key, signed val) → void {
     return call 'runtime:state_set_int' ([key, "§"(val)]) ↦ void
 }
 
@@ -232,8 +232,8 @@ fn json_get(string payload, string path) → string {
 }
 
 @ public
-fn json_len(string payload, string path) → int {
-    return call 'runtime:json_len' ([payload, path]) ↦ int
+fn json_len(string payload, string path) → signed {
+    return call 'runtime:json_len' ([payload, path]) ↦ signed
 }
 
 @ public

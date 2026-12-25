@@ -78,15 +78,15 @@ class DomEvent {
 
 @ public
 class FrameState {
-    mut int frame = 0
+    mut signed frame = 0
     mut f32 time_ms = 0.0
     mut f32 delta_ms = 0.0
 }
 
 @ public
 class ResizeState {
-    mut int width = 0
-    mut int height = 0
+    mut signed width = 0
+    mut signed height = 0
     mut f32 device_pixel_ratio = 1.0
 }
 
@@ -109,7 +109,7 @@ class PointerState {
     mut f32 y = 0.0
     mut f32 movement_x = 0.0
     mut f32 movement_y = 0.0
-    mut int button = 0
+    mut signed button = 0
     mut bool primary = false
 }
 
@@ -128,7 +128,7 @@ class PointerLockState {
 
 @ public
 class Subscription {
-    mut int id = 0
+    mut signed id = 0
 }
 
 @ public
@@ -145,7 +145,7 @@ class FetchRequest {
 
 @ public
 class FetchResponse {
-    mut int status = 0
+    mut signed status = 0
     mut bool ok = false
     mut string body = ""
 }
@@ -203,8 +203,8 @@ fn element(string selector) → Element {
 # webDomQuery(scope, selector).
 @ public
 fn query(Scope scope, string selector) → Element ∪ none {
-    print scope
-    print selector
+    let _ ? ← scope
+    let _ ? ← selector
     return null
 }
 
@@ -212,7 +212,7 @@ fn query(Scope scope, string selector) → Element ∪ none {
 # webDomRequire(scope, selector).
 @ public
 fn require(Scope scope, string selector) → Element {
-    print scope
+    let _ ? ← scope
     return Element { selector = selector }
 }
 
@@ -220,8 +220,8 @@ fn require(Scope scope, string selector) → Element {
 # webDomAll(scope, selector).
 @ public
 fn all(Scope scope, string selector) → list<Element> {
-    print scope
-    print selector
+    let _ ? ← scope
+    let _ ? ← selector
     let list<Element> elements ← empty
     return elements
 }
@@ -232,58 +232,58 @@ fn all(Scope scope, string selector) → list<Element> {
 # exist. Runtime binding: webDomSnapshot(scope).
 @ public
 fn snapshot(Scope scope) → list<DomNode> ∪ none {
-    print scope
+    let _ ? ← scope
     return null
 }
 
 @ public
 fn text_set(Element element, string value) → void {
-    print element
-    print value
+    let _ ? ← element
+    let _ ? ← value
 }
 
 @ public
 fn attr_set(Element element, string name, string value) → void {
-    print element
-    print name
-    print value
+    let _ ? ← element
+    let _ ? ← name
+    let _ ? ← value
 }
 
 @ public
 fn attr_remove(Element element, string name) → void {
-    print element
-    print name
+    let _ ? ← element
+    let _ ? ← name
 }
 
 @ public
 fn class_add(Element element, string class_name) → void {
-    print element
-    print class_name
+    let _ ? ← element
+    let _ ? ← class_name
 }
 
 @ public
 fn class_remove(Element element, string class_name) → void {
-    print element
-    print class_name
+    let _ ? ← element
+    let _ ? ← class_name
 }
 
 @ public
 fn class_toggle(Element element, string class_name) → void {
-    print element
-    print class_name
+    let _ ? ← element
+    let _ ? ← class_name
 }
 
 @ public
 fn on(Element element, string event_name, EventHandler handler) → Subscription {
-    print element
-    print event_name
-    print handler
+    let _ ? ← element
+    let _ ? ← event_name
+    let _ ? ← handler
     return Subscription { id = 0 }
 }
 
 @ public
 fn unsubscribe(Subscription subscription) → void {
-    print subscription
+    let _ ? ← subscription
 }
 
 # The forced rename (fix:sem005-renamed): the en type keyword `value` makes
@@ -292,70 +292,70 @@ fn unsubscribe(Subscription subscription) → void {
 # webDomValue). The value READ of an Element.
 @ public
 fn input_value(Element element) → string {
-    print element
+    let _ ? ← element
     return ""
 }
 
 @ public
 fn value_set(Element element, string value) → void {
-    print element
-    print value
+    let _ ? ← element
+    let _ ? ← value
 }
 
 @ public
 fn on_input(Element element, InputHandler handler) → Subscription {
-    print element
-    print handler
+    let _ ? ← element
+    let _ ? ← handler
     return Subscription { id = 0 }
 }
 
 @ public
 fn on_submit(Element element, SubmitOptions options, SubmitHandler handler) → Subscription {
-    print element
-    print options
-    print handler
+    let _ ? ← element
+    let _ ? ← options
+    let _ ? ← handler
     return Subscription { id = 0 }
 }
 
 @ public
 fn on_frame(FrameHandler handler) → Subscription {
-    print handler
+    let _ ? ← handler
     return Subscription { id = 0 }
 }
 
 @ public
 fn on_resize(ResizeHandler handler) → Subscription {
-    print handler
+    let _ ? ← handler
     return Subscription { id = 0 }
 }
 
 @ public
 fn on_keyboard(Element element, string event_name, KeyboardHandler handler) → Subscription {
-    print element
-    print event_name
-    print handler
+    let _ ? ← element
+    let _ ? ← event_name
+    let _ ? ← handler
     return Subscription { id = 0 }
 }
 
 @ public
 fn on_pointer(Element element, string event_name, PointerHandler handler) → Subscription {
-    print element
-    print event_name
-    print handler
+    let _ ? ← element
+    let _ ? ← event_name
+    let _ ? ← handler
     return Subscription { id = 0 }
 }
 
 @ public
 fn on_focus(Element element, string event_name, FocusHandler handler) → Subscription {
-    print element
-    print event_name
-    print handler
+    let _ ? ← element
+    let _ ? ← event_name
+    let _ ? ← handler
     return Subscription { id = 0 }
 }
 
 @ public
 fn pointer_lock_state(Element element) → PointerLockState {
-    print element
+    let _ ? ← element
     return PointerLockState {
         supported = false,
         locked = false,
@@ -366,7 +366,7 @@ fn pointer_lock_state(Element element) → PointerLockState {
 
 @ public
 fn request_pointer_lock(Element element) → PointerLockState {
-    print element
+    let _ ? ← element
     return PointerLockState {
         supported = false,
         locked = false,
@@ -387,8 +387,8 @@ fn exit_pointer_lock() → PointerLockState {
 
 @ public
 fn on_pointer_lock(Element element, PointerLockHandler handler) → Subscription {
-    print element
-    print handler
+    let _ ? ← element
+    let _ ? ← handler
     return Subscription { id = 0 }
 }
 
@@ -399,7 +399,7 @@ fn prevent_default(DomEvent event) → DomEvent {
 
 @ public
 fn fetch_text(FetchRequest request) async → FetchResponse ⇥ string {
-    print request
+    let _ ? ← request
     return FetchResponse { status = 0, ok = false, body = "" }
 }
 
@@ -409,8 +409,8 @@ fn fetch_text(FetchRequest request) async → FetchResponse ⇥ string {
 # the text selection back. Runtime binding: webDomHtmlSet.
 @ public
 fn html_set(Element element, string html) → void {
-    print element
-    print html
+    let _ ? ← element
+    let _ ? ← html
 }
 
 # One listener on root for event_name; fires handler only when the event
@@ -418,15 +418,15 @@ fn html_set(Element element, string html) → void {
 # working across html_set re-renders. Runtime binding: webDomOnAction.
 @ public
 fn on_action(Element root, string event_name, ActionHandler handler) → Subscription {
-    print root
-    print event_name
-    print handler
+    let _ ? ← root
+    let _ ? ← event_name
+    let _ ? ← handler
     return Subscription { id = 0 }
 }
 
 @ public
 fn focus(Element element) → void {
-    print element
+    let _ ? ← element
 }
 
 # location.hash, "" when empty. Runtime binding: webDomLocationHash.
@@ -439,22 +439,22 @@ fn location_hash() → string {
 # webDomOnHash.
 @ public
 fn on_hash(HashHandler handler) → Subscription {
-    print handler
+    let _ ? ← handler
     return Subscription { id = 0 }
 }
 
 # Read an attribute value, or "" when absent. Runtime binding: webDomAttrGet.
 @ public
 fn attr_get(Element element, string name) → string {
-    print element
-    print name
+    let _ ? ← element
+    let _ ? ← name
     return ""
 }
 
 # Read element.textContent, or "" when absent. Runtime binding: webDomTextGet.
 @ public
 fn text_get(Element element) → string {
-    print element
+    let _ ? ← element
     return ""
 }
 
@@ -462,9 +462,9 @@ fn text_get(Element element) → string {
 # webDomStyleSet.
 @ public
 fn style_set(Element element, string property, string value) → void {
-    print element
-    print property
-    print value
+    let _ ? ← element
+    let _ ? ← property
+    let _ ? ← value
 }
 
 # Return document.documentElement. Runtime binding: webDomDocumentElement.
@@ -483,7 +483,7 @@ fn body() → Element {
 # webDomParentElement.
 @ public
 fn parent_element(Element element) → Element ∪ none {
-    print element
+    let _ ? ← element
     return null
 }
 
@@ -491,15 +491,15 @@ fn parent_element(Element element) → Element ∪ none {
 # webDomQueryAllIn.
 @ public
 fn query_all_in(Element element, string selector) → list<Element> {
-    print element
-    print selector
+    let _ ? ← element
+    let _ ? ← selector
     return []
 }
 
 # Return element.getBoundingClientRect().top. Runtime binding: webDomRectTop.
 @ public
 fn rect_top(Element element) → f64 {
-    print element
+    let _ ? ← element
     return 0.0
 }
 
@@ -519,7 +519,7 @@ fn prefers_reduced_motion() → bool {
 # Passive window scroll listener. Runtime binding: webDomOnScroll.
 @ public
 fn on_scroll(ScrollHandler handler) → Subscription {
-    print handler
+    let _ ? ← handler
     return Subscription { id = 0 }
 }
 
@@ -527,11 +527,11 @@ fn on_scroll(ScrollHandler handler) → Subscription {
 # observing after the first intersection. Runtime binding: webDomOnIntersect.
 @ public
 fn on_intersect(Element element, f64 threshold, string root_margin, bool once, ElementHandler handler) → Subscription {
-    print element
-    print threshold
-    print root_margin
-    print once
-    print handler
+    let _ ? ← element
+    let _ ? ← threshold
+    let _ ? ← root_margin
+    let _ ? ← once
+    let _ ? ← handler
     return Subscription { id = 0 }
 }
 
@@ -539,26 +539,26 @@ fn on_intersect(Element element, f64 threshold, string root_margin, bool once, E
 # Runtime binding: webDomStorageGet.
 @ public
 fn storage_get(string key) → string {
-    print key
+    let _ ? ← key
     return ""
 }
 
 # Write a string value to window.localStorage. Runtime binding: webDomStorageSet.
 @ public
 fn storage_set(string key, string value) → void {
-    print key
-    print value
+    let _ ? ← key
+    let _ ? ← value
 }
 
 # Navigate the browser window to url. Runtime binding: webDomNavigate.
 @ public
 fn navigate(string url) → void {
-    print url
+    let _ ? ← url
 }
 
 # Toggle an element's `hidden` property. Runtime binding: webDomHiddenSet.
 @ public
 fn hidden_set(Element element, bool hidden) → void {
-    print element
-    print hidden
+    let _ ? ← element
+    let _ ? ← hidden
 }

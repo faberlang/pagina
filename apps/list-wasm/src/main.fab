@@ -10,7 +10,7 @@ import from "pagina:wasm"
 
 fn render_from_json(string body) → void {
     let string title ← wasm.json_get(body, "title")
-    let int total ← wasm.json_len(body, "items")
+    let signed total ← wasm.json_len(body, "items")
     wasm.dom_text_set(".title", title)
     wasm.state_set_int("next_seq", total + 1)
 
@@ -20,7 +20,7 @@ fn render_from_json(string body) → void {
         let string name ← wasm.json_get(body, "items.§.name"(i))
         let string tag_path ← "items.§.tag"(i)
         let string badge ← wasm.json_has(body, tag_path) ✓ wasm.json_get(body, tag_path) ✗ "plain"
-        let int h ← wasm.dom_create_with_class("li", "§ [§]"(name, badge), "item")
+        let signed h ← wasm.dom_create_with_class("li", "§ [§]"(name, badge), "item")
         handles.append("§"(h))
     }
 
@@ -47,16 +47,16 @@ fn on_loaded(string response) → void {
 
 @ answer 'list:add'
 fn on_add() → void {
-    let int seq ← wasm.state_get_int("next_seq")
+    let signed seq ← wasm.state_get_int("next_seq")
     wasm.state_set_int("next_seq", seq + 1)
-    let int h ← wasm.dom_create_with_class("li", "item-§ [new]"(seq), "item added")
+    let signed h ← wasm.dom_create_with_class("li", "item-§ [new]"(seq), "item added")
     wasm.dom_append(".items", "§"(h))
     wasm.dom_text_set(".status", "added §"(seq))
 }
 
 @ answer 'list:drop_first'
 fn on_drop_first() → void {
-    let int first ← wasm.dom_query(".items li")
+    let signed first ← wasm.dom_query(".items li")
 
     if first ≻ 0 {
         wasm.dom_remove("§"(first))

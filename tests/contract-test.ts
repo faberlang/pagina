@@ -166,9 +166,9 @@ function parseFab(source: string): FabFile {
         const bodyLine = lines[i];
         depth += countChar(bodyLine, "{") - countChar(bodyLine, "}");
         if (depth > 0) {
-          const printMatch = /^\s*print\s+(\w+)\s*$/.exec(bodyLine);
+          const printMatch = /^\s*(?:print\s+(\w+)|let\s+_\s+\?\s*←\s*(\w+))\s*$/.exec(bodyLine);
           if (printMatch !== null) {
-            printParams.add(printMatch[1]);
+            printParams.add(printMatch[1] ?? printMatch[2]);
           }
         }
         i += 1;
@@ -405,10 +405,10 @@ function runModule(mod: ModuleSpec, entries: Map<string, TomlEntry>, findings: s
   const routes = moduleRoutes(entries, mod.prefix);
   const runtimeExists = fs.existsSync(readPath(mod.runtimeFile));
 
-  // (a) every print-bodied fn has a route; every route names a real fn.
+  // (a) every host-stub fn (`print <p>` or `let _ ? ← <p>`) has a route; every route names a real fn.
   for (const f of fab.fns.values()) {
     if (f.printParams.size > 0 && !routes.has(`${mod.prefix}.${f.name}`)) {
-      findings.push(`(a) fn ${mod.prefix}.${f.name} has a print body but no ts.toml route`);
+      findings.push(`(a) fn ${mod.prefix}.${f.name} has a host-stub body but no ts.toml route`);
     }
   }
   for (const route of routes.keys()) {

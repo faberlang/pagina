@@ -80,7 +80,7 @@ fn metric_table() → pagina.View {
 # constructors and consumes the extension's token + style bundle. The
 # contract is not weakened: the extension keeps its bar_meter seam and no
 # duplicated View exists IN the extension.
-fn bar_meter_app(string label, string value, int width) → pagina.View {
+fn bar_meter_app(string label, string value, signed width) → pagina.View {
     return pagina.element_full(
         pagina.new_identity("pagina-chart-bar"),
         pagina.html_space(),
@@ -174,9 +174,9 @@ fn segment_order() → list<string> {
     return ["ref-seg-control-1", "ref-seg-control-2", "ref-seg-control-3"]
 }
 
-fn identity_index(string identity) → int {
+fn identity_index(string identity) → signed {
     let list<string> ordines ← segment_order()
-    mut int i ← 0
+    mut signed i ← 0
     for ∞ while i ≺ ordines.length() {
         if ordines[i] ≡ identity {
             return i
@@ -186,10 +186,10 @@ fn identity_index(string identity) → int {
     return 0
 }
 
-fn wrapped_identity(int index) → string {
+fn wrapped_identity(signed index) → string {
     let list<string> ordines ← segment_order()
-    let int longitudo ← ordines.length()
-    mut int i ← index
+    let signed longitudo ← ordines.length()
+    mut signed i ← index
     for ∞ while i ≺ 0 {
         i ← i + longitudo
     }
@@ -201,8 +201,8 @@ fn wrapped_identity(int index) → string {
 
 # First-occurrence index of a fragment in a string (the cascade-ordering
 # assert: the extension bundle's selector appears before the forms bundle's).
-fn index_in(string text, string fragment) → int {
-    mut int i ← 0
+fn index_in(string text, string fragment) → signed {
+    mut signed i ← 0
     for ∞ while not (i + fragment.length() ≻ text.length()) {
         if (text.slice(i, i + fragment.length()) ⊥ "") ≡ fragment {
             return i
@@ -219,7 +219,7 @@ fn index_in(string text, string fragment) → int {
 # no-op (Moved to the same identity). Tab is unhandled — the control's
 # single tab stop leaves as a unit (§1.3).
 fn key_message(string focused_identity, string clavis) → Message {
-    let int index ← identity_index(focused_identity)
+    let signed index ← identity_index(focused_identity)
     if clavis ≡ "ArrowRight" or clavis ≡ "ArrowDown" {
         return moved(wrapped_identity(index + 1))
     }
@@ -257,7 +257,7 @@ fn update_control(string selected, Message message) → string {
 # changes — silent when a click/keypress lands on the already-selected
 # segment or when the update does not change selection.
 fn announcement(reference.SegmentedProps props, string selected) → string {
-    let int index ← identity_index(selected)
+    let signed index ← identity_index(selected)
     if index ≺ props.options.length() {
         return props.options[index] + " selected"
     }
@@ -793,11 +793,11 @@ class ButtonBinding {
 # last activated identity; the proof's consequence tracker — the button
 # itself is stateless, the consequence is the app's).
 class ButtonState {
-    mut int presses
+    mut signed presses
     mut string last
 }
 
-fn button_state(int presses, string last) → ButtonState {
+fn button_state(signed presses, string last) → ButtonState {
     return ButtonState { presses = presses, last = last }
 }
 
@@ -1494,8 +1494,8 @@ main {
     # [data-pagina^='form-field-'] rule in the COMPONENT layer (which
     # precedes the library layer in the cascade order) — the library-layer
     # ordering assert must probe a formslib-only selector.
-    let int ext_index ← index_in(css_lumen, "[data-pagina='pagina-chart-bar']")
-    let int forms_index ← index_in(css_lumen, "[data-pagina^='form-checkbox-']")
+    let signed ext_index ← index_in(css_lumen, "[data-pagina='pagina-chart-bar']")
+    let signed forms_index ← index_in(css_lumen, "[data-pagina^='form-checkbox-']")
     assert ext_index ≺ forms_index
 
     # --- The Stage 3 static half (U3 done_when (a)) ------------------------
