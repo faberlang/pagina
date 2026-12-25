@@ -490,11 +490,11 @@ export function webDomStyleSet(element: WebDomElement, property: string, value: 
 }
 
 export function webDomDocumentElement(): WebDomElement {
-  return document.documentElement;
+  return (typeof document === "undefined" ? null : (document.documentElement ?? null)) as WebDomElement;
 }
 
 export function webDomBody(): WebDomElement {
-  return document.body;
+  return (typeof document === "undefined" ? null : (document.body ?? null)) as WebDomElement;
 }
 
 export function webDomParentElement(element: WebDomElement): WebDomElement | null {
@@ -510,14 +510,17 @@ export function webDomRectTop(element: WebDomElement): number {
 }
 
 export function webDomViewportHeight(): number {
+  if (typeof window === "undefined" || typeof window.innerHeight !== "number") {
+    return 0;
+  }
   return window.innerHeight;
 }
 
 export function webDomPrefersReducedMotion(): boolean {
-  if (typeof window.matchMedia !== "function") {
+  if (typeof window === "undefined" || typeof window.matchMedia !== "function") {
     return false;
   }
-  return window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  return window.matchMedia("(prefers-reduced-motion: reduce)")?.matches === true;
 }
 
 export function webDomOnScroll(handler: WebDomScrollHandler): WebDomSubscription {
