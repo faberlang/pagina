@@ -274,6 +274,26 @@ symbol = "webDomHiddenSet"
 opener = "Element, bool"
 result = "void"
 
+[functions."pagina:dom.scope_dispose"]
+symbol = "webDomScopeDispose"
+opener = "Scope"
+result = "void"
+
+[functions."pagina:dom.ws_connect"]
+symbol = "webDomWsConnect"
+opener = "Scope, string, WsMessageHandler, WsStatusHandler"
+result = "signed"
+
+[functions."pagina:dom.ws_send"]
+symbol = "webDomWsSend"
+opener = "signed, string"
+result = "bool"
+
+[functions."pagina:dom.ws_close"]
+symbol = "webDomWsClose"
+opener = "signed"
+result = "void"
+
 [functions."pagina:canvas2d.canvas2d_context"]
 symbol = "webCanvas2dContext"
 opener = "Element"

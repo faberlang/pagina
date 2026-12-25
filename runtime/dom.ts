@@ -23,7 +23,11 @@
  * text cross-check of src/dom.fab ↔ bindings/ts.toml ↔ this runtime).
  */
 
-export type WebDomScope = { readonly root: ParentNode; readonly selector: string };
+export type WebDomScope = {
+  readonly root: ParentNode;
+  readonly selector: string;
+  readonly dispose?: () => void;
+};
 export type WebDomElement = Element;
 export type WebDomNode = {
   readonly identity: string;
@@ -45,6 +49,8 @@ export type WebDomActionHandler = (action: WebDomAction) => void;
 export type WebDomHashHandler = (hash: string) => void;
 export type WebDomScrollHandler = () => void;
 export type WebDomElementHandler = (element: WebDomElement) => void;
+export type WebDomWsMessageHandler = (payload: string) => void;
+export type WebDomWsStatusHandler = (status: string) => void;
 export type WebDomInputHandler = (element: WebDomElement, value: string) => void;
 export type WebDomSubmitHandler = (form: WebDomElement) => void;
 export type WebDomFrameState = {
@@ -113,12 +119,50 @@ export type WebDomFetchResult =
   | { readonly ok: true; readonly value: WebDomFetchResponse }
   | { readonly ok: false; readonly error: string };
 
+const WS_READY_STATE_OPEN = 1;
+
+type WebSocketLike = {
+  readonly readyState: number;
+  readonly OPEN?: number;
+  send(data: string): void;
+  close(code?: number, reason?: string): void;
+  addEventListener?: (type: string, listener: (event: unknown) => void) => void;
+  removeEventListener?: (type: string, listener: (event: unknown) => void) => void;
+  onopen?: ((event: unknown) => void) | null;
+  onmessage?: ((event: unknown) => void) | null;
+  onerror?: ((event: unknown) => void) | null;
+  onclose?: ((event: unknown) => void) | null;
+};
+
+type WebSocketConstructorLike = {
+  new (url: string): WebSocketLike;
+  readonly OPEN?: number;
+};
+
+type ActiveWebSocket = {
+  readonly id: number;
+  readonly socket: WebSocketLike;
+  readonly onStatus: WebDomWsStatusHandler;
+  readonly detach: () => void;
+  readonly unregisterScope: () => void;
+  closed: boolean;
+};
+
 let nextSubscriptionId = 1;
 const activeSubscriptions = new Map<number, () => void>();
+let nextWsHandleId = 1;
+const activeWebSockets = new Map<number, ActiveWebSocket>();
+const scopeCleanups = new WeakMap<WebDomScope, Set<() => void>>();
+const disposedScopes = new WeakSet<WebDomScope>();
 
 export function webDomScope(selector: string, root: ParentNode = document): WebDomScope {
   const scopedRoot = selector.length === 0 ? root : scopedRequire(root, selector);
-  return { root: scopedRoot, selector };
+  const scope: WebDomScope = {
+    root: scopedRoot,
+    selector,
+    dispose: () => webDomScopeDispose(scope),
+  };
+  return scope;
 }
 
 export function webDomQuery(scope: WebDomScope, selector: string): WebDomElement | null {
@@ -537,6 +581,187 @@ export function webDomHiddenSet(element: WebDomElement, hidden: boolean): void {
   }
 }
 
+/**
+ * Tear down a scope and run all cleanups registered on it (such as active
+ * WebSocket connections). Idempotent.
+ */
+export function webDomScopeDispose(scope: WebDomScope): void {
+  disposedScopes.add(scope);
+  const cleanups = scopeCleanups.get(scope);
+  if (cleanups === undefined) {
+    return;
+  }
+  scopeCleanups.delete(scope);
+  let firstError: unknown;
+  let hasError = false;
+  for (const cleanup of Array.from(cleanups)) {
+    try {
+      cleanup();
+    } catch (err) {
+      if (!hasError) {
+        firstError = err;
+        hasError = true;
+      }
+    }
+  }
+  if (hasError) {
+    throw firstError;
+  }
+}
+
+/**
+ * Open a WebSocket connection bound to `scope`, returning a positive handle ID
+ * (or 0 when `WebSocket` is unavailable, construction throws, or `scope` has
+ * already been disposed).
+ *
+ * Status strings emitted to `onStatus`:
+ *   - "connecting" — socket constructed and awaiting handshake
+ *   - "open"       — socket entered OPEN state
+ *   - "error"      — socket errored, failed to construct, or WebSocket is absent
+ *   - "closed"     — socket closed cleanly or via scope teardown / ws_close
+ */
+export function webDomWsConnect(
+  scope: WebDomScope,
+  url: string,
+  onMessage: WebDomWsMessageHandler,
+  onStatus: WebDomWsStatusHandler,
+): number {
+  if (disposedScopes.has(scope)) {
+    onStatus("closed");
+    return 0;
+  }
+  const WsCtor = typeof globalThis !== "undefined"
+    ? (globalThis as unknown as { WebSocket?: WebSocketConstructorLike }).WebSocket
+    : undefined;
+  if (typeof WsCtor !== "function") {
+    onStatus("error");
+    return 0;
+  }
+  let socket: WebSocketLike;
+  try {
+    socket = new WsCtor(url);
+  } catch {
+    onStatus("error");
+    return 0;
+  }
+
+  const id = nextWsHandleId;
+  nextWsHandleId += 1;
+
+  const scopeCleanup = (): void => {
+    webDomWsClose(id);
+  };
+  let cleanups = scopeCleanups.get(scope);
+  if (cleanups === undefined) {
+    cleanups = new Set<() => void>();
+    scopeCleanups.set(scope, cleanups);
+  }
+  cleanups.add(scopeCleanup);
+
+  const record: ActiveWebSocket = {
+    id,
+    socket,
+    onStatus,
+    detach: () => {},
+    unregisterScope: () => {
+      scopeCleanups.get(scope)?.delete(scopeCleanup);
+    },
+    closed: false,
+  };
+
+  const handleOpen = (): void => {
+    if (record.closed) {
+      return;
+    }
+    onStatus("open");
+  };
+  const handleMessage = (event: unknown): void => {
+    if (record.closed) {
+      return;
+    }
+    const raw = (event as { data?: unknown } | null | undefined)?.data;
+    onMessage(decodeWsPayload(raw));
+  };
+  const handleError = (): void => {
+    if (record.closed) {
+      return;
+    }
+    onStatus("error");
+  };
+  const handleClose = (): void => {
+    if (record.closed) {
+      return;
+    }
+    finalizeWebSocket(record, false);
+    onStatus("closed");
+  };
+
+  let detach: () => void;
+  if (typeof socket.addEventListener === "function") {
+    socket.addEventListener("open", handleOpen);
+    socket.addEventListener("message", handleMessage);
+    socket.addEventListener("error", handleError);
+    socket.addEventListener("close", handleClose);
+    detach = (): void => {
+      socket.removeEventListener?.("open", handleOpen);
+      socket.removeEventListener?.("message", handleMessage);
+      socket.removeEventListener?.("error", handleError);
+      socket.removeEventListener?.("close", handleClose);
+    };
+  } else {
+    socket.onopen = handleOpen;
+    socket.onmessage = handleMessage;
+    socket.onerror = handleError;
+    socket.onclose = handleClose;
+    detach = (): void => {
+      if (socket.onopen === handleOpen) socket.onopen = null;
+      if (socket.onmessage === handleMessage) socket.onmessage = null;
+      if (socket.onerror === handleError) socket.onerror = null;
+      if (socket.onclose === handleClose) socket.onclose = null;
+    };
+  }
+
+  (record as { detach: () => void }).detach = detach;
+  activeWebSockets.set(id, record);
+  onStatus("connecting");
+  return id;
+}
+
+/**
+ * Send a text payload on an open WebSocket handle. Returns false cleanly when
+ * the handle is unknown/closed or the socket is not in OPEN state, never
+ * throwing.
+ */
+export function webDomWsSend(handle: number, payload: string): boolean {
+  const record = activeWebSockets.get(handle);
+  if (record === undefined || record.closed) {
+    return false;
+  }
+  const openState = typeof record.socket.OPEN === "number" ? record.socket.OPEN : WS_READY_STATE_OPEN;
+  if (record.socket.readyState !== openState) {
+    return false;
+  }
+  try {
+    record.socket.send(payload);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Idempotently close a WebSocket handle, unregister it, remove its handlers,
+ * and report "closed" status without double-firing.
+ */
+export function webDomWsClose(handle: number): void {
+  const record = activeWebSockets.get(handle);
+  if (record === undefined || record.closed) {
+    return;
+  }
+  finalizeWebSocket(record, true);
+  record.onStatus("closed");
+}
+
 export function webDomPreventDefault(event: WebDomEvent): WebDomEvent {
   event.preventDefault();
   return event;
@@ -563,6 +788,36 @@ export async function webDomFetchText(request: WebDomFetchRequest): Promise<WebD
       error: err instanceof Error ? err.message : String(err),
     };
   }
+}
+
+function finalizeWebSocket(record: ActiveWebSocket, closeSocket: boolean): void {
+  if (record.closed) {
+    return;
+  }
+  record.closed = true;
+  activeWebSockets.delete(record.id);
+  record.unregisterScope();
+  record.detach();
+  if (closeSocket) {
+    try {
+      record.socket.close();
+    } catch {
+      // Ignore close errors during teardown or already-closing sockets.
+    }
+  }
+}
+
+function decodeWsPayload(data: unknown): string {
+  if (typeof data === "string") {
+    return data;
+  }
+  if (data === null || data === undefined) {
+    return "";
+  }
+  if (typeof ArrayBuffer !== "undefined" && data instanceof ArrayBuffer && typeof TextDecoder === "function") {
+    return new TextDecoder().decode(data);
+  }
+  return String(data);
 }
 
 function scopedRequire(root: ParentNode, selector: string): Element {
