@@ -140,7 +140,7 @@ assert.deepEqual(
   ["beta", "gamma"],
 );
 
-// Remove one child and confirm all handle aliases are dropped
+// Remove one child and confirm all handle aliases are dropped and cannot reinsert
 const h2Alias = routes["runtime:dom_query"](".items li");
 assert.ok(h2Alias > 0 && h2Alias !== h2);
 routes["runtime:dom_remove"](String(h2));
@@ -150,6 +150,65 @@ assert.deepEqual(
 );
 assert.equal(routes["runtime:dom_text_get"](String(h2)), "");
 assert.equal(routes["runtime:dom_text_get"](String(h2Alias)), "");
+routes["runtime:dom_append"]([".items", String(h2Alias)]);
+assert.deepEqual(
+  listEl.children.map((c) => c.textContent),
+  ["gamma"],
+);
+
+// Registering the same element twice via queries: removing by one drops the other
+const q1 = routes["runtime:dom_query"](".items li");
+const q2 = routes["runtime:dom_query"](".items li");
+assert.ok(q1 > 0 && q2 > 0 && q1 !== q2);
+routes["runtime:dom_remove"](String(q1));
+assert.equal(listEl.children.length, 0);
+assert.equal(routes["runtime:dom_text_get"](String(q1)), "");
+assert.equal(routes["runtime:dom_text_get"](String(q2)), "");
+assert.equal(routes["runtime:dom_text_get"](String(h3)), "");
+routes["runtime:dom_append"]([".items", String(q2)]);
+routes["runtime:dom_append"]([".items", String(h3)]);
+assert.equal(listEl.children.length, 0);
+
+// Removing an element via CSS selector evicts previously registered handles and descendants
+const hList = routes["runtime:dom_query"](".items");
+routes["runtime:dom_attr_set"]([String(hList), "data-list", "ok"]);
+const hCard = routes["runtime:dom_create"](["li", "", "card"]);
+const hCardLabel = routes["runtime:dom_create"](["span", "delta"]);
+const hSibling = routes["runtime:dom_create"](["li", "keep"]);
+routes["runtime:dom_append"]([String(hCard), String(hCardLabel)]);
+routes["runtime:dom_append"]([".items", String(hCard)]);
+routes["runtime:dom_append"]([".items", String(hSibling)]);
+const hCardQuery = routes["runtime:dom_query"](".items li");
+assert.ok(hCardQuery > 0 && hCardQuery !== hCard);
+routes["runtime:dom_remove"](".items li");
+assert.deepEqual(
+  listEl.children.map((c) => c.textContent),
+  ["keep"],
+);
+assert.equal(routes["runtime:dom_text_get"](String(hCard)), "");
+assert.equal(routes["runtime:dom_text_get"](String(hCardQuery)), "");
+assert.equal(routes["runtime:dom_text_get"](String(hCardLabel)), "");
+assert.equal(routes["runtime:dom_text_get"](String(hSibling)), "keep");
+assert.equal(routes["runtime:dom_attr_get"]([String(hList), "data-list"]), "ok");
+routes["runtime:dom_append"]([".items", String(hCard)]);
+routes["runtime:dom_append"]([".items", String(hCardQuery)]);
+routes["runtime:dom_append"]([".items", String(hCardLabel)]);
+assert.deepEqual(
+  listEl.children.map((c) => c.textContent),
+  ["keep"],
+);
+
+// Removing an element with a native-like .contains() method evicts descendants via contains()
+const hContainer = routes["runtime:dom_create"](["div", "", "box"]);
+const hInner = routes["runtime:dom_create"](["span", "inside"]);
+routes["runtime:dom_append"]([String(hContainer), String(hInner)]);
+routes["runtime:dom_append"]([".items", String(hContainer)]);
+const boxNode = listEl.children[1];
+boxNode.contains = (target) => target === boxNode || boxNode.children.includes(target);
+routes["runtime:dom_remove"](String(hContainer));
+assert.equal(routes["runtime:dom_text_get"](String(hContainer)), "");
+assert.equal(routes["runtime:dom_text_get"](String(hInner)), "");
+assert.equal(routes["runtime:dom_text_get"](String(hSibling)), "keep");
 
 // Clear all children via single-element replace_children
 routes["runtime:dom_replace_children"]([".items"]);
