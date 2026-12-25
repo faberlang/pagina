@@ -578,6 +578,10 @@ export function webDomNavigate(url: string): void {
 export function webDomHiddenSet(element: WebDomElement, hidden: boolean): void {
   if ("hidden" in element) {
     (element as HTMLElement).hidden = hidden;
+  } else if (hidden) {
+    element.setAttribute("hidden", "");
+  } else {
+    element.removeAttribute("hidden");
   }
 }
 
