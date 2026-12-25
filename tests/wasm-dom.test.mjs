@@ -34,6 +34,7 @@ assert.equal(isSafeTagName(""), false);
 
 // 2. Lightweight mock DOM tree for subtree creation, append, remove, replaceChildren
 function makeMockNode(tagName) {
+  const attributes = new Map();
   const node = {
     tagName: tagName.toLowerCase(),
     textContent: "",
@@ -42,6 +43,15 @@ function makeMockNode(tagName) {
     parentNode: null,
     get firstChild() {
       return this.children[0] ?? null;
+    },
+    getAttribute(name) {
+      return attributes.has(name) ? attributes.get(name) : null;
+    },
+    setAttribute(name, value) {
+      attributes.set(name, String(value));
+    },
+    removeAttribute(name) {
+      attributes.delete(name);
     },
     appendChild(child) {
       if (child.parentNode) child.parentNode.removeChild(child);
@@ -69,6 +79,8 @@ function makeMockNode(tagName) {
 }
 
 const listEl = makeMockNode("ul");
+const htmlBox = Object.assign(makeMockNode("div"), { hidden: false });
+const svgIcon = makeMockNode("svg");
 const mockDoc = {
   nodeType: 9,
   documentElement: makeMockNode("html"),
@@ -77,6 +89,8 @@ const mockDoc = {
   querySelector: (sel) => {
     if (sel === ".items") return listEl;
     if (sel === ".items li") return listEl.children[0] ?? null;
+    if (sel === ".html-box") return htmlBox;
+    if (sel === ".svg-icon") return svgIcon;
     return null;
   },
 };
@@ -140,6 +154,19 @@ assert.equal(routes["runtime:dom_text_get"](String(h2Alias)), "");
 // Clear all children via single-element replace_children
 routes["runtime:dom_replace_children"]([".items"]);
 assert.equal(listEl.children.length, 0);
+
+// 3b. dom_hidden_set toggles IDL hidden on HTML elements and attribute on SVG elements
+routes["runtime:dom_hidden_set"]([".html-box", "true"]);
+assert.equal(htmlBox.hidden, true);
+assert.equal(htmlBox.getAttribute("hidden"), null);
+routes["runtime:dom_hidden_set"]([".html-box", "false"]);
+assert.equal(htmlBox.hidden, false);
+
+routes["runtime:dom_hidden_set"]([".svg-icon", "true"]);
+assert.equal(svgIcon.getAttribute("hidden"), "");
+assert.equal("hidden" in svgIcon, false);
+routes["runtime:dom_hidden_set"]([".svg-icon", "false"]);
+assert.equal(svgIcon.getAttribute("hidden"), null);
 
 // 4. JSON extraction routes (nested objects, arrays, missing paths, prototype safety, bad JSON)
 const sample = JSON.stringify({

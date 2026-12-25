@@ -6,6 +6,7 @@ import {
   webDomClassRemove,
   webDomClassToggle,
   webDomFetchText,
+  webDomHiddenSet,
   webDomOnFocus,
   webDomOnFrame,
   webDomOnInput,
@@ -173,6 +174,10 @@ class FakeElement {
   }
 }
 
+class FakeHtmlElement extends FakeElement {
+  hidden = false;
+}
+
 function assert(condition: boolean, message: string): void {
   if (!condition) {
     throw new Error(message);
@@ -332,6 +337,26 @@ async function main(): Promise<void> {
   webDomClassAdd(label as unknown as Element, "gone");
   webDomClassRemove(label as unknown as Element, "gone");
   assert(!label.classList.has("gone"), "class_remove deletes class");
+
+  // hidden_set toggles the IDL property on HTMLElement-like targets and falls
+  // back to the `hidden` attribute on SVG/generic elements lacking `hidden`.
+  const htmlPanel = new FakeHtmlElement(".html-panel");
+  webDomHiddenSet(htmlPanel as unknown as Element, true);
+  assert(htmlPanel.hidden === true, "hidden_set sets hidden IDL property to true on HTMLElement");
+  assert(!htmlPanel.attributes.has("hidden"), "hidden_set uses IDL property rather than setAttribute when present");
+  webDomHiddenSet(htmlPanel as unknown as Element, false);
+  assert(htmlPanel.hidden === false, "hidden_set sets hidden IDL property to false on HTMLElement");
+
+  const svgIcon = new FakeElement("svg");
+  svgIcon.tagName = "svg";
+  svgIcon.namespaceURI = "http://www.w3.org/2000/svg";
+  svgIcon.localName = "svg";
+  assert(!("hidden" in svgIcon), "SVG-like FakeElement lacks hidden IDL property");
+  webDomHiddenSet(svgIcon as unknown as Element, true);
+  assert(svgIcon.getAttribute("hidden") === "", "hidden_set sets hidden attribute on SVG element");
+  assert(!("hidden" in svgIcon), "hidden_set does not attach expando hidden property on SVG element");
+  webDomHiddenSet(svgIcon as unknown as Element, false);
+  assert(svgIcon.getAttribute("hidden") === null, "hidden_set removes hidden attribute on SVG element");
 
   webDomValueSet(input as unknown as Element, "abc");
   assert(webDomValue(input as unknown as Element) === "abc", "value helpers roundtrip");

@@ -194,7 +194,15 @@ export function createBrowserRoutes(root, answer, { win = globalThis.window, fet
     },
     "runtime:dom_hidden_set": ([target, hidden]) => {
       const el = resolveTarget(target);
-      if (el) el.hidden = parseBoolArg(hidden);
+      if (!el) return;
+      const isHidden = parseBoolArg(hidden);
+      if ("hidden" in el) {
+        el.hidden = isHidden;
+      } else if (isHidden) {
+        el.setAttribute("hidden", "");
+      } else {
+        el.removeAttribute("hidden");
+      }
     },
     "runtime:dom_disabled_set": ([target, disabled]) => {
       const el = resolveTarget(target);
