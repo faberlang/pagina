@@ -1,32 +1,44 @@
 import {
   webDomAll,
+  webDomAttrGet,
   webDomAttrRemove,
   webDomAttrSet,
+  webDomBody,
   webDomClassAdd,
   webDomClassRemove,
   webDomClassToggle,
+  webDomDocumentElement,
   webDomFetchText,
   webDomHiddenSet,
   webDomOnFocus,
   webDomOnFrame,
   webDomOnInput,
+  webDomOnIntersect,
   webDomOnKeyboard,
   webDomOnPointer,
   webDomOnPointerLock,
   webDomOnResize,
+  webDomOnScroll,
   webDomOnSubmit,
+  webDomParentElement,
+  webDomPrefersReducedMotion,
   webDomPreventDefault,
   webDomPointerLockState,
   webDomQuery,
+  webDomQueryAllIn,
+  webDomRectTop,
   webDomRequire,
   webDomRequestPointerLock,
   webDomScope,
   webDomScopeDispose,
   webDomSnapshot,
+  webDomStyleSet,
+  webDomTextGet,
   webDomTextSet,
   webDomUnsubscribe,
   webDomValue,
   webDomValueSet,
+  webDomViewportHeight,
   webDomWsClose,
   webDomWsConnect,
   webDomWsSend,
@@ -114,6 +126,8 @@ class FakeElement {
   readonly classList = new FakeClassList();
   readonly listeners = new Map<string, Set<(event: Event) => void>>();
   requestPointerLock?: () => Promise<void> | void;
+  parentElement: HTMLElement | null = null;
+  rectTop = 0;
   textContent: string | null = null;
   value = "";
   tagName = "";
@@ -123,7 +137,12 @@ class FakeElement {
   constructor(readonly selector: string) {}
 
   append(child: FakeElement): void {
+    child.parentElement = this as unknown as HTMLElement;
     this.children.push(child);
+  }
+
+  getBoundingClientRect(): DOMRect {
+    return { top: this.rectTop } as DOMRect;
   }
 
   querySelector(selector: string): Element | null {
@@ -174,8 +193,27 @@ class FakeElement {
   }
 }
 
+class FakeStyleDeclaration {
+  readonly properties = new Map<string, string>();
+  readonly calls: Array<[string, string]> = [];
+
+  setProperty(property: string, value: string): void {
+    this.calls.push([property, value]);
+    if (value === "") {
+      this.properties.delete(property);
+    } else {
+      this.properties.set(property, value);
+    }
+  }
+
+  getPropertyValue(property: string): string {
+    return this.properties.get(property) ?? "";
+  }
+}
+
 class FakeHtmlElement extends FakeElement {
   hidden = false;
+  readonly style = new FakeStyleDeclaration();
 }
 
 function assert(condition: boolean, message: string): void {
@@ -185,6 +223,8 @@ function assert(condition: boolean, message: string): void {
 }
 
 class FakeDocument {
+  documentElement: Element | null = null;
+  body: Element | null = null;
   pointerLockElement: Element | null = null;
   readonly listeners = new Map<string, Set<(event: Event) => void>>();
 
@@ -549,6 +589,7 @@ async function main(): Promise<void> {
   }
 
   testWebSocket(root);
+  testPageDomBindings();
 }
 
 class FakeWebSocket {
@@ -873,6 +914,339 @@ function testWebSocket(root: FakeElement): void {
     assert(propStatuses.join(",") === "connecting,open,closed", "property-callback mock emits expected statuses");
   } finally {
     globalObj.WebSocket = oldWebSocket;
+  }
+}
+
+type FakeIntersectionEntry = {
+  readonly isIntersecting: boolean;
+  readonly target: Element;
+};
+
+class FakeIntersectionObserver {
+  readonly observed = new Set<Element>();
+  readonly unobserved: Element[] = [];
+  disconnected = false;
+
+  constructor(
+    readonly callback: (entries: FakeIntersectionEntry[], observer: FakeIntersectionObserver) => void,
+    readonly options?: IntersectionObserverInit,
+  ) {}
+
+  observe(target: Element): void {
+    if (!this.disconnected) {
+      this.observed.add(target);
+    }
+  }
+
+  unobserve(target: Element): void {
+    this.observed.delete(target);
+    this.unobserved.push(target);
+  }
+
+  disconnect(): void {
+    this.disconnected = true;
+    this.observed.clear();
+  }
+
+  trigger(entries: FakeIntersectionEntry[]): void {
+    if (this.disconnected) {
+      return;
+    }
+    const deliverable = entries.filter((entry) => this.observed.has(entry.target));
+    if (deliverable.length > 0) {
+      this.callback(deliverable, this);
+    }
+  }
+}
+
+function testPageDomBindings(): void {
+  // 1. webDomAttrGet: present, empty string, and absent/null attribute.
+  const attrEl = new FakeElement(".attr");
+  assert(webDomAttrGet(attrEl as unknown as Element, "data-missing") === "", "attr_get returns empty string when attribute is absent");
+  attrEl.setAttribute("data-empty", "");
+  assert(attrEl.getAttribute("data-empty") === "", "fake attribute stores empty string");
+  assert(webDomAttrGet(attrEl as unknown as Element, "data-empty") === "", "attr_get preserves empty string attribute");
+  attrEl.setAttribute("data-state", "open");
+  assert(webDomAttrGet(attrEl as unknown as Element, "data-state") === "open", "attr_get returns present attribute value");
+  webDomAttrRemove(attrEl as unknown as Element, "data-state");
+  assert(webDomAttrGet(attrEl as unknown as Element, "data-state") === "", "attr_get returns empty string after attribute removal");
+
+  // 2. webDomTextGet: null/absent, empty, and non-empty textContent.
+  const textEl = new FakeElement(".text");
+  assert(textEl.textContent === null, "textContent starts null");
+  assert(webDomTextGet(textEl as unknown as Element) === "", "text_get returns empty string when textContent is null");
+  textEl.textContent = "";
+  assert(webDomTextGet(textEl as unknown as Element) === "", "text_get returns empty string when textContent is empty");
+  webDomTextSet(textEl as unknown as Element, "hello world");
+  assert(webDomTextGet(textEl as unknown as Element) === "hello world", "text_get returns non-empty textContent");
+  textEl.textContent = null;
+  assert(webDomTextGet(textEl as unknown as Element) === "", "text_get returns empty string after textContent becomes null");
+
+  // 3. webDomStyleSet: set, update, clear CSS properties, and safe no-op without style.
+  const styledEl = new FakeHtmlElement(".styled");
+  webDomStyleSet(styledEl as unknown as Element, "color", "red");
+  assert(styledEl.style.getPropertyValue("color") === "red", "style_set sets CSS property");
+  webDomStyleSet(styledEl as unknown as Element, "--accent", "#2563eb");
+  assert(styledEl.style.getPropertyValue("--accent") === "#2563eb", "style_set sets CSS custom property");
+  webDomStyleSet(styledEl as unknown as Element, "color", "blue");
+  assert(styledEl.style.getPropertyValue("color") === "blue", "style_set updates existing CSS property");
+  webDomStyleSet(styledEl as unknown as Element, "color", "");
+  assert(styledEl.style.getPropertyValue("color") === "", "style_set clears CSS property with empty value");
+  assert(styledEl.style.calls.length === 4, "style_set delegates all property writes to style.setProperty");
+  const unstyledEl = new FakeElement("svg");
+  assert(!("style" in unstyledEl), "plain FakeElement lacks style property");
+  webDomStyleSet(unstyledEl as unknown as Element, "color", "red");
+
+  // 4. webDomDocumentElement & 5. webDomBody: present, null, and absent document.
+  const globalWithDoc = globalThis as unknown as { document?: Document };
+  const oldDocument = globalWithDoc.document;
+  try {
+    globalWithDoc.document = undefined;
+    assert((webDomDocumentElement() as unknown) === null, "document_element returns null when document is absent");
+    assert((webDomBody() as unknown) === null, "body returns null when document is absent");
+
+    const doc = new FakeDocument(true);
+    globalWithDoc.document = doc as unknown as Document;
+    assert((webDomDocumentElement() as unknown) === null, "document_element returns null when document.documentElement is null");
+    assert((webDomBody() as unknown) === null, "body returns null when document.body is null");
+
+    const htmlEl = new FakeHtmlElement("html");
+    const bodyEl = new FakeHtmlElement("body");
+    doc.documentElement = htmlEl as unknown as Element;
+    doc.body = bodyEl as unknown as Element;
+    assert(webDomDocumentElement() === (htmlEl as unknown as Element), "document_element returns document.documentElement when present");
+    assert(webDomBody() === (bodyEl as unknown as Element), "body returns document.body when present");
+  } finally {
+    globalWithDoc.document = oldDocument;
+  }
+
+  // 6. webDomParentElement: element with parentElement and root/detached null case.
+  const treeRoot = new FakeElement("#tree-root");
+  const section = new FakeElement("section");
+  const badge = new FakeElement(".item");
+  treeRoot.append(section);
+  section.append(badge);
+  assert(webDomParentElement(treeRoot as unknown as Element) === null, "parent_element returns null on root/detached element");
+  assert(webDomParentElement(section as unknown as Element) === (treeRoot as unknown as Element), "parent_element returns immediate parent element");
+  assert(webDomParentElement(badge as unknown as Element) === (section as unknown as Element), "parent_element returns parent for nested descendant");
+
+  // 7. webDomQueryAllIn: subtree matches (multiple descendants) and empty match.
+  const outsideSibling = new FakeElement(".item");
+  const nestedCard = new FakeElement(".card");
+  const nestedBadge = new FakeElement(".item");
+  treeRoot.append(outsideSibling);
+  section.append(nestedCard);
+  nestedCard.append(nestedBadge);
+  const sectionMatches = webDomQueryAllIn(section as unknown as Element, ".item");
+  assert(Array.isArray(sectionMatches), "query_all_in returns an array");
+  assert(sectionMatches.length === 2, "query_all_in returns all matching descendants in subtree without leaking outside");
+  assert(sectionMatches[0] === (badge as unknown as Element) && sectionMatches[1] === (nestedBadge as unknown as Element), "query_all_in preserves descendant order");
+  const emptyMatches = webDomQueryAllIn(section as unknown as Element, ".missing");
+  assert(Array.isArray(emptyMatches) && emptyMatches.length === 0, "query_all_in returns empty array on no matches");
+
+  // 8. webDomRectTop: positive, zero, negative, and fractional values.
+  const rectEl = new FakeElement(".rect");
+  rectEl.rectTop = 0;
+  assert(webDomRectTop(rectEl as unknown as Element) === 0, "rect_top returns zero");
+  rectEl.rectTop = 148.5;
+  assert(webDomRectTop(rectEl as unknown as Element) === 148.5, "rect_top returns positive fractional value");
+  rectEl.rectTop = -36;
+  assert(webDomRectTop(rectEl as unknown as Element) === -36, "rect_top returns negative integer value");
+  rectEl.rectTop = -12.375;
+  assert(webDomRectTop(rectEl as unknown as Element) === -12.375, "rect_top returns negative fractional value");
+
+  // 9. webDomViewportHeight & 10. webDomPrefersReducedMotion & 11. webDomOnScroll.
+  const globalWithWin = globalThis as unknown as { window?: Window & typeof globalThis };
+  const oldWindow = globalWithWin.window;
+  try {
+    // Absent window fallbacks.
+    globalWithWin.window = undefined;
+    assert(webDomViewportHeight() === 0, "viewport_height falls back to 0 when window is absent");
+    assert(webDomPrefersReducedMotion() === false, "prefers_reduced_motion falls back to false when window is absent");
+
+    // Window without innerHeight or matchMedia.
+    const scrollListeners = new Set<(event: Event) => void>();
+    const scrollOptionsSeen: Array<boolean | AddEventListenerOptions | undefined> = [];
+    let reducedMotion = false;
+    const matchQueries: string[] = [];
+
+    const partialWin: {
+      innerHeight?: number;
+      matchMedia?: (query: string) => { matches: boolean };
+      addEventListener: (name: string, handler: (event: Event) => void, options?: boolean | AddEventListenerOptions) => void;
+      removeEventListener: (name: string, handler: (event: Event) => void) => void;
+    } = {
+      addEventListener(name, handler, options) {
+        assert(name === "scroll", "on_scroll registers scroll listener");
+        scrollOptionsSeen.push(options);
+        scrollListeners.add(handler);
+      },
+      removeEventListener(name, handler) {
+        assert(name === "scroll", "on_scroll unregisters scroll listener");
+        scrollListeners.delete(handler);
+      },
+    };
+
+    globalWithWin.window = partialWin as unknown as Window & typeof globalThis;
+    assert(webDomViewportHeight() === 0, "viewport_height falls back to 0 when innerHeight is absent");
+    assert(webDomPrefersReducedMotion() === false, "prefers_reduced_motion falls back to false when matchMedia is absent");
+
+    partialWin.innerHeight = 912.5;
+    assert(webDomViewportHeight() === 912.5, "viewport_height reads window.innerHeight");
+    partialWin.innerHeight = 0;
+    assert(webDomViewportHeight() === 0, "viewport_height preserves 0 innerHeight");
+
+    partialWin.matchMedia = (query: string) => {
+      matchQueries.push(query);
+      return { matches: reducedMotion };
+    };
+    reducedMotion = false;
+    assert(webDomPrefersReducedMotion() === false, "prefers_reduced_motion returns false when media query does not match");
+    reducedMotion = true;
+    assert(webDomPrefersReducedMotion() === true, "prefers_reduced_motion returns true when media query matches");
+    assert(
+      matchQueries.length === 2 &&
+        matchQueries[0] === "(prefers-reduced-motion: reduce)" &&
+        matchQueries[1] === "(prefers-reduced-motion: reduce)",
+      "prefers_reduced_motion queries '(prefers-reduced-motion: reduce)'",
+    );
+
+    // 11. webDomOnScroll: registers passive listener, fires on scroll, unsubscribe & dispose remove cleanly.
+    let scrollCount = 0;
+    const scrollSub1 = webDomOnScroll(() => {
+      scrollCount += 1;
+    });
+    assert(scrollListeners.size === 1, "on_scroll adds one window listener");
+    assert(
+      typeof scrollOptionsSeen[0] === "object" && scrollOptionsSeen[0] !== null && scrollOptionsSeen[0].passive === true,
+      "on_scroll registers passive scroll listener",
+    );
+    for (const listener of Array.from(scrollListeners)) {
+      listener(new FakeEvent("scroll") as unknown as Event);
+    }
+    assert(scrollCount === 1, "on_scroll invokes callback when scroll fires");
+    for (const listener of Array.from(scrollListeners)) {
+      listener(new FakeEvent("scroll") as unknown as Event);
+    }
+    assert(scrollCount === 2, "on_scroll invokes callback on subsequent scroll events");
+
+    webDomUnsubscribe(scrollSub1);
+    assert(scrollListeners.size === 0, "on_scroll unsubscribe removes window listener");
+    for (const listener of Array.from(scrollListeners)) {
+      listener(new FakeEvent("scroll") as unknown as Event);
+    }
+    assert(scrollCount === 2, "on_scroll callback does not fire after unsubscribe");
+
+    let scrollCount2 = 0;
+    const scrollSub2 = webDomOnScroll(() => {
+      scrollCount2 += 1;
+    });
+    assert(scrollListeners.size === 1, "second on_scroll registers listener");
+    scrollSub2.dispose();
+    assert(scrollListeners.size === 0 && scrollCount2 === 0, "on_scroll subscription.dispose removes listener cleanly");
+  } finally {
+    globalWithWin.window = oldWindow;
+  }
+
+  // 12. webDomOnIntersect: fallback when absent, plus IntersectionObserver behavior.
+  const globalWithIo = globalThis as unknown as { IntersectionObserver?: unknown };
+  const oldIntersectionObserver = globalWithIo.IntersectionObserver;
+  try {
+    // Fallback when IntersectionObserver is absent/undefined.
+    globalWithIo.IntersectionObserver = undefined;
+    const fallbackTarget = new FakeElement(".reveal");
+    const fallbackSeen: Element[] = [];
+    const fallbackSub = webDomOnIntersect(
+      fallbackTarget as unknown as Element,
+      0.25,
+      "10px",
+      true,
+      (el) => fallbackSeen.push(el),
+    );
+    assert(
+      fallbackSeen.length === 1 && fallbackSeen[0] === (fallbackTarget as unknown as Element),
+      "on_intersect falls back to invoking handler immediately when IntersectionObserver is absent",
+    );
+    webDomUnsubscribe(fallbackSub);
+    fallbackSub.dispose();
+
+    // Active IntersectionObserver path.
+    const createdObservers: FakeIntersectionObserver[] = [];
+    globalWithIo.IntersectionObserver = class MockIntersectionObserver extends FakeIntersectionObserver {
+      constructor(
+        callback: (entries: FakeIntersectionEntry[], observer: FakeIntersectionObserver) => void,
+        options?: IntersectionObserverInit,
+      ) {
+        super(callback, options);
+        createdObservers.push(this);
+      }
+    };
+
+    // once: true — ignores non-intersecting, fires once, unobserves, and disconnects on unsubscribe.
+    const onceTarget = new FakeElement(".once-target");
+    const onceSeen: Element[] = [];
+    const onceSub = webDomOnIntersect(
+      onceTarget as unknown as Element,
+      0.5,
+      "-20px 0px",
+      true,
+      (el) => onceSeen.push(el),
+    );
+    assert(createdObservers.length === 1, "on_intersect constructs IntersectionObserver");
+    const onceObserver = createdObservers[0];
+    assert(
+      onceObserver.options?.threshold === 0.5 && onceObserver.options?.rootMargin === "-20px 0px",
+      "on_intersect forwards threshold and rootMargin options",
+    );
+    assert(onceObserver.observed.has(onceTarget as unknown as Element), "on_intersect observes target element");
+
+    onceObserver.trigger([{ isIntersecting: false, target: onceTarget as unknown as Element }]);
+    assert(onceSeen.length === 0, "on_intersect ignores non-intersecting entries");
+    assert(onceObserver.unobserved.length === 0, "on_intersect does not unobserve on non-intersecting entry");
+
+    onceObserver.trigger([{ isIntersecting: true, target: onceTarget as unknown as Element }]);
+    assert(
+      onceSeen.length === 1 && onceSeen[0] === (onceTarget as unknown as Element),
+      "on_intersect invokes handler on intersecting entry",
+    );
+    assert(
+      onceObserver.unobserved.length === 1 &&
+        onceObserver.unobserved[0] === (onceTarget as unknown as Element) &&
+        !onceObserver.observed.has(onceTarget as unknown as Element),
+      "on_intersect with once=true unobserves target after first intersection",
+    );
+
+    onceObserver.trigger([{ isIntersecting: true, target: onceTarget as unknown as Element }]);
+    assert(onceSeen.length === 1, "on_intersect with once=true does not fire again after unobserve");
+
+    webDomUnsubscribe(onceSub);
+    assert(onceObserver.disconnected, "on_intersect unsubscribe calls observer.disconnect");
+
+    // once: false — stays observing across multiple intersections, disconnects on dispose/unsubscribe.
+    const repeatTarget = new FakeElement(".repeat-target");
+    const repeatSeen: Element[] = [];
+    const repeatSub = webDomOnIntersect(
+      repeatTarget as unknown as Element,
+      0.1,
+      "0px",
+      false,
+      (el) => repeatSeen.push(el),
+    );
+    const repeatObserver = createdObservers[1];
+    repeatObserver.trigger([{ isIntersecting: false, target: repeatTarget as unknown as Element }]);
+    repeatObserver.trigger([{ isIntersecting: true, target: repeatTarget as unknown as Element }]);
+    repeatObserver.trigger([{ isIntersecting: false, target: repeatTarget as unknown as Element }]);
+    repeatObserver.trigger([{ isIntersecting: true, target: repeatTarget as unknown as Element }]);
+    assert(repeatSeen.length === 2, "on_intersect with once=false stays observing for repeated intersections");
+    assert(repeatObserver.unobserved.length === 0, "on_intersect with once=false does not unobserve target");
+    assert(repeatObserver.observed.has(repeatTarget as unknown as Element), "on_intersect with once=false keeps target observed");
+
+    repeatSub.dispose();
+    assert(repeatObserver.disconnected && repeatObserver.observed.size === 0, "on_intersect dispose disconnects observer");
+    repeatObserver.trigger([{ isIntersecting: true, target: repeatTarget as unknown as Element }]);
+    assert(repeatSeen.length === 2, "on_intersect does not fire after dispose");
+  } finally {
+    globalWithIo.IntersectionObserver = oldIntersectionObserver;
   }
 }
 
