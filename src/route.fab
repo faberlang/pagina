@@ -27,14 +27,10 @@ fn normalize_path(string raw) → string {
 fn match_path(string pattern, string path) → RouteMatch {
     let string norm_pat ← normalize_path(pattern)
     let string norm_path ← normalize_path(path)
-    if norm_pat ≡ norm_path {
-        return RouteMatch { matched ← true, params ← {} }
-    }
+    if norm_pat ≡ norm_path then return RouteMatch { matched ← true, params ← {} }
     let list<string> pat_segs ← norm_pat.split("/")
     let list<string> path_segs ← norm_path.split("/")
-    if pat_segs.length() ≢ path_segs.length() {
-        return RouteMatch { matched ← false, params ← {} }
-    }
+    if pat_segs.length() ≢ path_segs.length() then return RouteMatch { matched ← false, params ← {} }
     mut map<string, string> params ← {}
     for exclusive pat_segs.length() let i {
         let string p ← pat_segs[i]
@@ -45,7 +41,8 @@ fn match_path(string pattern, string path) → RouteMatch {
             }
             let string key ← p.slice(1, p.length()) ⊥ ""
             params[key] ← s
-        } elif p ≢ s {
+        }
+        elif p ≢ s {
             return RouteMatch { matched ← false, params ← {} }
         }
     }
@@ -53,7 +50,7 @@ fn match_path(string pattern, string path) → RouteMatch {
 }
 
 fn is_printable_ascii(string ch) → bool {
-    let string printable ← " !\"#$%&'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\\]^_`abcdefghijklmnopqrstuvwxyz{|}~"
+    let string printable ← « !"#$%&'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\]^_`abcdefghijklmnopqrstuvwxyz{|}~»
     return ch.length() ≡ 1 and printable.contains(ch)
 }
 
@@ -61,14 +58,18 @@ fn has_header_break(string s) → bool {
     let signed n ← s.length()
     for exclusive n let i {
         let string ch ← s.slice(i, i + 1) ⊥ ""
-        if ch ≡ ";" or ¬ is_printable_ascii(ch) then return true
+        if ch ≡ ";" or ¬ is_printable_ascii(ch) {
+            return true
+        }
     }
     return false
 }
 
 fn valid_cookie_name(string name) → bool {
     if name.length() ≡ 0 then return false
-    if has_header_break(name) or name.contains("=") or name.contains(" ") then return false
+    if has_header_break(name) or name.contains("=") or name.contains(" ") {
+        return false
+    }
     return true
 }
 
@@ -77,23 +78,11 @@ fn valid_same_site(string same_site) → bool {
 }
 
 @ public
-fn cookie_header(
-    string name,
-    string value,
-    signed max_age,
-    bool http_only,
-    bool secure,
-    string same_site
-) → string ∪ none {
+fn cookie_header(string name, string value, signed max_age, bool http_only, bool secure, string same_site) → string ∪ none {
     if ¬ valid_cookie_name(name) then return null
     if has_header_break(value) then return null
     if ¬ valid_same_site(same_site) then return null
-    mut list<string> parts ← [
-        "§=§"(name, value),
-        "Path=/",
-        "Max-Age=§"(max_age),
-        "SameSite=§"(same_site)
-    ]
+    mut list<string> parts ← ["§=§"(name, value), "Path=/", "Max-Age=§"(max_age), "SameSite=§"(same_site)]
     if http_only {
         parts.append("HttpOnly")
     }
@@ -137,63 +126,112 @@ fn safe_next_path(string raw, string fallback) → string {
     if raw.length() ≡ 0 then return fallback
     if ¬ raw.starts_with("/") then return fallback
     if raw.starts_with("//") then return fallback
-    let string allowed ← "!\"#$%&'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[]^_`abcdefghijklmnopqrstuvwxyz{|}~"
+    let string allowed ← «!"#$%&'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[]^_`abcdefghijklmnopqrstuvwxyz{|}~»
     let signed n ← raw.length()
     for exclusive n let i {
         let string ch ← raw.slice(i, i + 1) ⊥ ""
-        if ch.length() ≢ 1 or ¬ allowed.contains(ch) then return fallback
+        if ch.length() ≢ 1 or ¬ allowed.contains(ch) {
+            return fallback
+        }
     }
     return raw
 }
 
-fn hex_digit(string ch) → signed {
-    let string hex ← "0123456789abcdef"
-    let string low ← ch.lowercase()
-    for exclusive 16 let i {
-        if (hex.slice(i, i + 1) ⊥ "") ≡ low then return i
-    }
+fn hex_digit_byte(u8 b) → signed {
+    let signed code ↤ b
+    if code ∈ 48 … 57 then return code - 48 # '0'..'9'
+    if code ∈ 65 … 70 then return code - 55 # 'A'..'F'
+    if code ∈ 97 … 102 then return code - 87 # 'a'..'f'
     return -1
 }
 
-fn decode_hex_pair(string hi_ch, string lo_ch) → string ∪ none {
-    let signed hi ← hex_digit(hi_ch)
-    let signed lo ← hex_digit(lo_ch)
-    if hi ≺ 0 or lo ≺ 0 then return null
+fn decode_hex_byte(u8 hi_b, u8 lo_b) → u8 ∪ none {
+    const u8 BYTE_QUESTION = 63 # '?'
+    const signed ASCII_SPACE = 32
+    const signed ASCII_DEL = 127
+    let signed hi ← hex_digit_byte(hi_b)
+    let signed lo ← hex_digit_byte(lo_b)
+    if hi ≺ 0 or lo ≺ 0 {
+        return null
+    }
     let signed code ← hi * 16 + lo
-    # Restrict decoded bytes to printable ASCII (0x20..=0x7E) to avoid control injection.
-    if code ≺ 32 or code ≻ 126 then return "?"
-    let string printable ← " !\"#$%&'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\\]^_`abcdefghijklmnopqrstuvwxyz{|}~"
-    return printable.slice(code - 32, code - 31) ⊥ "?"
+
+    # Replace ASCII control bytes (0x00..=0x1F, 0x7F) with '?' (0x3F) to avoid control injection.
+    if code ≺ ASCII_SPACE or code ≡ ASCII_DEL {
+        return BYTE_QUESTION
+    }
+    return code ↦ u8 ⊥ BYTE_QUESTION
+}
+
+fn utf8_valid_chunk(list<b8> data, signed i, signed n) → list<b8> {
+    for range 2 … 4 let width {
+        if i + width ≼ n {
+            let list<b8> chunk ← data.slice(i, i + width) ⊥ empty
+            let string cand ↤ chunk ⊥ ""
+            if cand.length() ≻ 0 then return chunk
+        }
+    }
+    return empty
+}
+
+fn sanitize_utf8_bytes(list<b8> data) → string {
+    mut list<b8> clean ← empty
+    let signed n ← data.length()
+    mut signed i ← 0
+    for ∞ while i ≺ n {
+        let u8 b ↤ data[i]
+        if b ≺ 128 {
+            clean.append(data[i])
+            i ↑
+            continue
+        }
+        let list<b8> chunk ← utf8_valid_chunk(data, i, n)
+        if chunk.length() ≻ 0 {
+            clean.extend(chunk)
+            i ← i + chunk.length()
+        }
+        else {
+            clean.append(0x3f ∷ b8) # '?'
+            i ↑
+        }
+    }
+    return clean ↦ string ⊥ "?"
 }
 
 @ public
 fn percent_decode(string raw) → string {
-    let signed n ← raw.length()
-    mut list<string> out ← []
+    const u8 BYTE_PLUS = 43 # '+'
+    const u8 BYTE_PERCENT = 37 # '%'
+    let list<b8> raw_bytes ↤ raw
+    let signed n ← raw_bytes.length()
+    mut list<b8> out ← empty
     mut signed i ← 0
     for ∞ while i ≺ n {
-        let string ch ← raw.slice(i, i + 1) ⊥ ""
-        if ch ≡ "+" {
-            out.append(" ")
-            i ← i + 1
-        } elif ch ≡ "%" and i + 2 ≺ n {
-            let string ∪ none decoded ← decode_hex_pair(
-                raw.slice(i + 1, i + 2) ⊥ "",
-                raw.slice(i + 2, i + 3) ⊥ ""
-            )
+        let u8 b ↤ raw_bytes[i]
+        if b ≡ BYTE_PLUS {
+            out.append(0x20 ∷ b8) # ' '
+            i ↑
+        }
+        elif b ≡ BYTE_PERCENT and i + 2 ≺ n {
+            let u8 ∪ none decoded ← decode_hex_byte(raw_bytes[i + 1] ↦ u8, raw_bytes[i + 2] ↦ u8)
             if decoded ≢ null {
-                out.append(decoded coalesce "?")
+                out.append(decoded ↦ b8)
                 i ← i + 3
-            } else {
-                out.append(ch)
-                i ← i + 1
             }
-        } else {
-            out.append(ch)
-            i ← i + 1
+            else {
+                out.append(raw_bytes[i])
+                i ↑
+            }
+        }
+        else {
+            out.append(raw_bytes[i])
+            i ↑
         }
     }
-    return out.join("")
+    if out.length() ≡ 0 then return ""
+    let string fast ↤ out ⊥ ""
+    if fast.length() ≻ 0 then return fast
+    return sanitize_utf8_bytes(out)
 }
 
 @ public
@@ -205,7 +243,8 @@ fn parse_form(string body) → map<string, string> {
         let signed eq ← first_index_of(pair, "=")
         if eq ≺ 0 {
             out[percent_decode(pair)] ← ""
-        } elif eq ≻ 0 {
+        }
+        elif eq ≻ 0 {
             let string k ← percent_decode(pair.slice(0, eq) ⊥ "")
             let string v ← percent_decode(pair.slice(eq + 1, pair.length()) ⊥ "")
             out[k] ← v
@@ -220,7 +259,9 @@ fn is_valid_host_chars(string s) → bool {
     let signed n ← s.length()
     for exclusive n let i {
         let string ch ← s.slice(i, i + 1) ⊥ ""
-        if ch.length() ≢ 1 or ¬ allowed.contains(ch) then return false
+        if ch.length() ≢ 1 or ¬ allowed.contains(ch) {
+            return false
+        }
     }
     return true
 }
@@ -236,7 +277,9 @@ fn strip_default_port(string scheme, string authority) → string {
 }
 
 fn is_loopback_authority(string authority) → bool {
-    if authority ≡ "localhost" or authority ≡ "127.0.0.1" or authority ≡ "[::1]" then return true
+    if authority ≡ "localhost" or authority ≡ "127.0.0.1" or authority ≡ "[::1]" {
+        return true
+    }
     if authority.starts_with("localhost:") or authority.starts_with("127.0.0.1:") or authority.starts_with("[::1]:") {
         return true
     }
@@ -252,7 +295,9 @@ fn is_loopback_authority(string authority) → bool {
 fn same_origin_check(string origin, string host, bool allow_http_local) → bool {
     let string raw_host ← host.trim().lowercase()
     let string raw_origin ← origin.trim().lowercase()
-    if raw_host.length() ≡ 0 or raw_origin.length() ≡ 0 then return false
+    if raw_host.length() ≡ 0 or raw_origin.length() ≡ 0 {
+        return false
+    }
     if ¬ is_valid_host_chars(raw_host) then return false
 
     mut string scheme ← ""
@@ -260,16 +305,20 @@ fn same_origin_check(string origin, string host, bool allow_http_local) → bool
     if raw_origin.starts_with("https://") {
         scheme ← "https"
         authority ← raw_origin.slice(8, raw_origin.length()) ⊥ ""
-    } elif raw_origin.starts_with("http://") {
+    }
+    elif raw_origin.starts_with("http://") {
         if ¬ allow_http_local then return false
         scheme ← "http"
         authority ← raw_origin.slice(7, raw_origin.length()) ⊥ ""
-    } else {
+    }
+    else {
         return false
     }
 
     if ¬ is_valid_host_chars(authority) then return false
-    if scheme ≡ "http" and ¬ is_loopback_authority(authority) then return false
+    if scheme ≡ "http" and ¬ is_loopback_authority(authority) {
+        return false
+    }
 
     let string norm_origin_host ← strip_default_port(scheme, authority)
     let string norm_req_host ← strip_default_port(scheme, raw_host)
@@ -281,9 +330,11 @@ fn extract_origin_from_url(string url) → string {
     mut signed prefix_len ← 0
     if trimmed.lowercase().starts_with("https://") {
         prefix_len ← 8
-    } elif trimmed.lowercase().starts_with("http://") {
+    }
+    elif trimmed.lowercase().starts_with("http://") {
         prefix_len ← 7
-    } else {
+    }
+    else {
         return ""
     }
     let string rest ← trimmed.slice(prefix_len, trimmed.length()) ⊥ ""
@@ -305,12 +356,57 @@ fn extract_origin_from_url(string url) → string {
 # is present and fails validation. Fails closed when both headers are empty.
 @ public
 fn same_origin_request(string origin, string referer, string host, bool allow_http_local) → bool {
-    if origin.trim().length() ≻ 0 {
-        return same_origin_check(origin, host, allow_http_local)
-    }
+    if origin.trim().length() ≻ 0 then return same_origin_check(origin, host, allow_http_local)
     if referer.trim().length() ≻ 0 {
         let string derived ← extract_origin_from_url(referer)
         return same_origin_check(derived, host, allow_http_local)
     }
     return false
 }
+
++++ faber test
+
+describe "percent_decode and parse_form UTF-8" {
+    test "decodes 2-byte, 3-byte, and 4-byte UTF-8 sequences" {
+        assert percent_decode("caf%C3%A9") ≡ "café"
+        assert percent_decode("%c3%a9") ≡ "é"
+        assert percent_decode("%E4%B8%AD%E6%96%87") ≡ "中文"
+        assert percent_decode("%F0%9F%98%80") ≡ "😀"
+        assert percent_decode("café+latte") ≡ "café latte"
+        assert percent_decode("") ≡ ""
+    }
+
+    test "decodes mixed ASCII, plus spaces, ASCII escapes, and UTF-8 in parse_form" {
+        let map<string, string> cafe_form ← parse_form("drink=caf%C3%A9")
+        assert (cafe_form.get("drink") ⁇ "") ≡ "café"
+
+        let map<string, string> mixed ← parse_form("cl%C3%A9=caf%C3%A9+au+lait%21&%E5%90%8D=%E4%B8%AD%E6%96%87+%26+%F0%9F%98%80&a%2Bb=1%3D2&flag")
+        assert (mixed.get("clé") ⁇ "") ≡ "café au lait!"
+        assert (mixed.get("名") ⁇ "") ≡ "中文 & 😀"
+        assert (mixed.get("a+b") ⁇ "") ≡ "1=2"
+        assert (mixed.get("flag") ⁇ "missing") ≡ ""
+    }
+
+    test "sanitizes control bytes and handles malformed UTF-8 and invalid hex safely" {
+        assert percent_decode("a%00b%0Ac%7Fd") ≡ "a?b?c?d"
+        assert percent_decode("%00%0A%0D%7F") ≡ "????"
+        assert percent_decode("%ZZ") ≡ "%ZZ"
+        assert percent_decode("a%ZZb%2") ≡ "a%ZZb%2"
+        assert percent_decode("%") ≡ "%"
+        assert percent_decode("%FF") ≡ "?"
+        assert percent_decode("a%FFb") ≡ "a?b"
+        assert percent_decode("caf%C3") ≡ "caf?"
+        assert percent_decode("%E4%B8") ≡ "??"
+        assert percent_decode("%FF%C3%A9") ≡ "?é"
+        assert percent_decode("%C0%AF") ≡ "??"
+        assert percent_decode("%ED%A0%80") ≡ "???"
+
+        let map<string, string> unsafe_form ← parse_form("bad=%FF&trunc=caf%C3&ctrl=a%0Ab&hex=%ZZ&ok=caf%C3%A9")
+        assert (unsafe_form.get("bad") ⁇ "") ≡ "?"
+        assert (unsafe_form.get("trunc") ⁇ "") ≡ "caf?"
+        assert (unsafe_form.get("ctrl") ⁇ "") ≡ "a?b"
+        assert (unsafe_form.get("hex") ⁇ "") ≡ "%ZZ"
+        assert (unsafe_form.get("ok") ⁇ "") ≡ "café"
+    }
+}
+
