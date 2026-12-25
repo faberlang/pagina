@@ -47,6 +47,30 @@ main {
     )) coalesce ""
     assert id_esc ≡ «<div data-pagina="a'b&quot;c&amp;"></div>»
 
+    # --- (g) repeated-occurrence escaping: replace-all across text, attrs, id ---
+    let string text_rep ← pagina.html_view(pagina.text_view(«a & b & c <<>> "x" "y" 'p' 'q'»)) coalesce ""
+    assert text_rep ≡ «a &amp; b &amp; c &lt;&lt;&gt;&gt; "x" "y" 'p' 'q'»
+
+    let string attr_rep ← pagina.html_view(pagina.element_full(
+        null,
+        pagina.html_space(),
+        "div",
+        [ pagina.Attribute { name = "title", value = «a & b & c <<>> "x" "y" 'p' 'q'» } ],
+        [],
+        []
+    )) coalesce ""
+    assert attr_rep ≡ «<div title="a &amp; b &amp; c &lt;&lt;&gt;&gt; &quot;x&quot; &quot;y&quot; 'p' 'q'"></div>»
+
+    let string id_rep ← pagina.html_view(pagina.element_full(
+        pagina.new_identity(«a & b & c <<>> "x" "y" 'p' 'q'»),
+        pagina.html_space(),
+        "div",
+        [],
+        [],
+        []
+    )) coalesce ""
+    assert id_rep ≡ «<div data-pagina="a &amp; b &amp; c &lt;&lt;&gt;&gt; &quot;x&quot; &quot;y&quot; 'p' 'q'"></div>»
+
     # --- (b) data-pagina emission per policy (d) — the spike baseline form ---
     let string id_plain ← pagina.html_view(pagina.element_full(
         pagina.new_identity("contator-app"),
