@@ -139,13 +139,16 @@ fn safe_next_path(string raw, string fallback) → string {
 
 fn hex_digit_byte(u8 b) → signed {
     let signed code ↤ b
-    if code ∈ 48 … 57 then return code - 48
-    if code ∈ 65 … 70 then return code - 55
-    if code ∈ 97 … 102 then return code - 87
+    if code ∈ 48 … 57 then return code - 48 # '0'..'9'
+    if code ∈ 65 … 70 then return code - 55 # 'A'..'F'
+    if code ∈ 97 … 102 then return code - 87 # 'a'..'f'
     return -1
 }
 
 fn decode_hex_byte(u8 hi_b, u8 lo_b) → u8 ∪ none {
+    const u8 BYTE_QUESTION = 63 # '?'
+    const signed ASCII_SPACE = 32
+    const signed ASCII_DEL = 127
     let signed hi ← hex_digit_byte(hi_b)
     let signed lo ← hex_digit_byte(lo_b)
     if hi ≺ 0 or lo ≺ 0 {
@@ -154,21 +157,21 @@ fn decode_hex_byte(u8 hi_b, u8 lo_b) → u8 ∪ none {
     let signed code ← hi * 16 + lo
 
     # Replace ASCII control bytes (0x00..=0x1F, 0x7F) with '?' (0x3F) to avoid control injection.
-    if code ≺ 32 or code ≡ 127 {
-        return 63 ∷ u8
+    if code ≺ ASCII_SPACE or code ≡ ASCII_DEL {
+        return BYTE_QUESTION
     }
-    return code ↦ u8 ⊥ 63
+    return code ↦ u8 ⊥ BYTE_QUESTION
 }
 
-fn utf8_seq_len(list<b8> data, signed i, signed n) → signed {
+fn utf8_valid_chunk(list<b8> data, signed i, signed n) → list<b8> {
     for range 2 … 4 let width {
         if i + width ≼ n {
             let list<b8> chunk ← data.slice(i, i + width) ⊥ empty
             let string cand ↤ chunk ⊥ ""
-            if cand.length() ≻ 0 then return width
+            if cand.length() ≻ 0 then return chunk
         }
     }
-    return 0
+    return empty
 }
 
 fn sanitize_utf8_bytes(list<b8> data) → string {
@@ -176,20 +179,19 @@ fn sanitize_utf8_bytes(list<b8> data) → string {
     let signed n ← data.length()
     mut signed i ← 0
     for ∞ while i ≺ n {
-        let signed b ↤ data[i] ↦ u8
+        let u8 b ↤ data[i]
         if b ≺ 128 {
             clean.append(data[i])
             i ↑
             continue
         }
-        let signed width ← utf8_seq_len(data, i, n)
-        if width ≻ 0 {
-            let list<b8> chunk ← data.slice(i, i + width) ⊥ empty
+        let list<b8> chunk ← utf8_valid_chunk(data, i, n)
+        if chunk.length() ≻ 0 {
             clean.extend(chunk)
-            i ← i + width
+            i ← i + chunk.length()
         }
         else {
-            clean.append(0x3f ∷ b8)
+            clean.append(0x3f ∷ b8) # '?'
             i ↑
         }
     }
@@ -198,19 +200,21 @@ fn sanitize_utf8_bytes(list<b8> data) → string {
 
 @ public
 fn percent_decode(string raw) → string {
+    const u8 BYTE_PLUS = 43 # '+'
+    const u8 BYTE_PERCENT = 37 # '%'
     let list<b8> raw_bytes ↤ raw
     let signed n ← raw_bytes.length()
     mut list<b8> out ← empty
     mut signed i ← 0
     for ∞ while i ≺ n {
         let u8 b ↤ raw_bytes[i]
-        if b ≡ 43 {
-            out.append(0x20 ∷ b8)
+        if b ≡ BYTE_PLUS {
+            out.append(0x20 ∷ b8) # ' '
             i ↑
         }
-        elif b ≡ 37 and i + 2 ≺ n {
+        elif b ≡ BYTE_PERCENT and i + 2 ≺ n {
             let u8 ∪ none decoded ← decode_hex_byte(raw_bytes[i + 1] ↦ u8, raw_bytes[i + 2] ↦ u8)
-            if decoded ⊭ none {
+            if decoded ≢ null {
                 out.append(decoded ↦ b8)
                 i ← i + 3
             }
