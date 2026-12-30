@@ -1,6 +1,9 @@
 +++ toml
 locale = "en"
 
+[routes]
+counter = "@faberlang/pagina-counter"
+
 +++ faber
 # Pure Faber -> WebAssembly 1.0 browser counter using `pagina:wasm` and `@ answer`.
 
