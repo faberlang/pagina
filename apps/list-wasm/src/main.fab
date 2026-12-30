@@ -1,6 +1,9 @@
 +++ toml
 locale = "en"
 
+[routes]
+list = "@faberlang/pagina-list"
+
 +++ faber
 # Pure Faber -> WebAssembly 1.0 list app demonstrating `pagina:wasm` HTTP fetch,
 # JSON extraction (`json_len`, `json_get`, `json_has`), and DOM subtree patching
