@@ -277,15 +277,23 @@ export function createBrowserRoutes(root, answer, { win = globalThis.window, fet
         const child = resolveTarget(parts[i]);
         if (child && child !== parent) children.push(child);
       }
+      const priorIds = [];
+      for (const [id, node] of nodes) {
+        if (node !== parent && isSameOrDescendant(parent, node)) priorIds.push(id);
+      }
       if (typeof parent.replaceChildren === "function") {
         parent.replaceChildren(...children);
-        return;
+      } else {
+        while (parent.firstChild && typeof parent.removeChild === "function") {
+          parent.removeChild(parent.firstChild);
+        }
+        for (const child of children) {
+          if (typeof parent.appendChild === "function") parent.appendChild(child);
+        }
       }
-      while (parent.firstChild && typeof parent.removeChild === "function") {
-        parent.removeChild(parent.firstChild);
-      }
-      for (const child of children) {
-        if (typeof parent.appendChild === "function") parent.appendChild(child);
+      for (const id of priorIds) {
+        const node = nodes.get(id);
+        if (node && node !== parent && !isSameOrDescendant(parent, node)) nodes.delete(id);
       }
     },
 

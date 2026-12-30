@@ -214,6 +214,91 @@ assert.equal(routes["runtime:dom_text_get"](String(hSibling)), "keep");
 routes["runtime:dom_replace_children"]([".items"]);
 assert.equal(listEl.children.length, 0);
 
+// Replacing children evicts dropped child, descendant, and query alias; retained handles stay live
+const hKeep = routes["runtime:dom_create"](["li", "keep2"]);
+const hKeepDesc = routes["runtime:dom_create"](["span", "keepdesc"]);
+routes["runtime:dom_append"]([String(hKeep), String(hKeepDesc)]);
+const hDrop = routes["runtime:dom_create"](["li", "dropme"]);
+const hDropDesc = routes["runtime:dom_create"](["span", "dropdesc"]);
+routes["runtime:dom_append"]([String(hDrop), String(hDropDesc)]);
+routes["runtime:dom_append"]([".items", String(hDrop)]);
+routes["runtime:dom_append"]([".items", String(hKeep)]);
+const hDropAlias = routes["runtime:dom_query"](".items li");
+assert.ok(hDropAlias > 0 && hDropAlias !== hDrop);
+assert.equal(routes["runtime:dom_text_get"](String(hDropAlias)), "dropme");
+routes["runtime:dom_replace_children"]([".items", String(hKeep)]);
+assert.deepEqual(
+  listEl.children.map((c) => c.textContent),
+  ["keep2"],
+);
+assert.equal(routes["runtime:dom_text_get"](String(hDrop)), "");
+assert.equal(routes["runtime:dom_text_get"](String(hDropAlias)), "");
+assert.equal(routes["runtime:dom_text_get"](String(hDropDesc)), "");
+assert.equal(routes["runtime:dom_text_get"](String(hKeep)), "keep2");
+assert.equal(routes["runtime:dom_text_get"](String(hKeepDesc)), "keepdesc");
+assert.equal(routes["runtime:dom_attr_get"]([String(hList), "data-list"]), "ok");
+routes["runtime:dom_append"]([".items", String(hDrop)]);
+routes["runtime:dom_append"]([".items", String(hDropAlias)]);
+routes["runtime:dom_append"]([".items", String(hDropDesc)]);
+assert.deepEqual(
+  listEl.children.map((c) => c.textContent),
+  ["keep2"],
+);
+// Retained child's original handle still works for later removal
+routes["runtime:dom_remove"](String(hKeep));
+assert.equal(listEl.children.length, 0);
+assert.equal(routes["runtime:dom_text_get"](String(hKeep)), "");
+assert.equal(routes["runtime:dom_text_get"](String(hKeepDesc)), "");
+
+// dom_clear (empty replace_children) evicts dropped child, descendant, and alias
+const hClear = routes["runtime:dom_create"](["li", "clearme"]);
+const hClearDesc = routes["runtime:dom_create"](["span", "cleardesc"]);
+routes["runtime:dom_append"]([String(hClear), String(hClearDesc)]);
+routes["runtime:dom_append"]([".items", String(hClear)]);
+const hClearAlias = routes["runtime:dom_query"](".items li");
+assert.ok(hClearAlias > 0 && hClearAlias !== hClear);
+routes["runtime:dom_replace_children"]([".items"]);
+assert.equal(listEl.children.length, 0);
+assert.equal(routes["runtime:dom_text_get"](String(hClear)), "");
+assert.equal(routes["runtime:dom_text_get"](String(hClearAlias)), "");
+assert.equal(routes["runtime:dom_text_get"](String(hClearDesc)), "");
+routes["runtime:dom_append"]([".items", String(hClear)]);
+routes["runtime:dom_append"]([".items", String(hClearAlias)]);
+routes["runtime:dom_append"]([".items", String(hClearDesc)]);
+assert.equal(listEl.children.length, 0);
+
+// Fallback path (parent without replaceChildren) evicts dropped handles the same way
+const hFallbackBox = routes["runtime:dom_create"](["div", "", "fbox"]);
+routes["runtime:dom_attr_set"]([String(hFallbackBox), "data-fbox", "ok"]);
+const hFbDrop = routes["runtime:dom_create"](["li", "fb-drop"]);
+const hFbDropDesc = routes["runtime:dom_create"](["span", "fb-desc"]);
+routes["runtime:dom_append"]([String(hFbDrop), String(hFbDropDesc)]);
+const hFbKeep = routes["runtime:dom_create"](["li", "fb-keep"]);
+routes["runtime:dom_append"]([String(hFallbackBox), String(hFbDrop)]);
+routes["runtime:dom_append"]([String(hFallbackBox), String(hFbKeep)]);
+routes["runtime:dom_append"]([".items", String(hFallbackBox)]);
+const fbBoxNode = listEl.children[listEl.children.length - 1];
+assert.equal(fbBoxNode.children.length, 2);
+delete fbBoxNode.replaceChildren;
+assert.equal(typeof fbBoxNode.replaceChildren, "undefined");
+routes["runtime:dom_replace_children"]([String(hFallbackBox), String(hFbKeep)]);
+assert.deepEqual(
+  fbBoxNode.children.map((c) => c.textContent),
+  ["fb-keep"],
+);
+assert.equal(routes["runtime:dom_text_get"](String(hFbDrop)), "");
+assert.equal(routes["runtime:dom_text_get"](String(hFbDropDesc)), "");
+assert.equal(routes["runtime:dom_text_get"](String(hFbKeep)), "fb-keep");
+assert.equal(routes["runtime:dom_attr_get"]([String(hFallbackBox), "data-fbox"]), "ok");
+routes["runtime:dom_append"]([String(hFallbackBox), String(hFbDrop)]);
+routes["runtime:dom_append"]([String(hFallbackBox), String(hFbDropDesc)]);
+assert.deepEqual(
+  fbBoxNode.children.map((c) => c.textContent),
+  ["fb-keep"],
+);
+routes["runtime:dom_remove"](String(hFallbackBox));
+assert.equal(listEl.children.length, 0);
+
 // 3b. dom_hidden_set toggles IDL hidden on HTML elements and attribute on SVG elements
 routes["runtime:dom_hidden_set"]([".html-box", "true"]);
 assert.equal(htmlBox.hidden, true);
