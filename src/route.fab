@@ -198,6 +198,24 @@ fn sanitize_utf8_bytes(list<b8> data) → string {
     return clean ↦ string ⊥ "?"
 }
 
+# Replace ASCII control bytes (0x00..=0x1F, 0x7F) with '?' (0x3F). Applied to
+# the accumulated percent_decode output so literal controls already present
+# in the input are scrubbed like percent-encoded ones. Multibyte UTF-8
+# bytes are all at least 0x80, so this cannot corrupt valid sequences.
+fn scrub_control_bytes(list<b8> data) → list<b8> {
+    mut list<b8> scrubbed ← empty
+    for exclusive data.length() let j {
+        let u8 b ↤ data[j]
+        if b ≺ 32 or b ≡ 127 {
+            scrubbed.append(0x3f ∷ b8) # '?'
+        }
+        else {
+            scrubbed.append(data[j])
+        }
+    }
+    return scrubbed
+}
+
 @ public
 fn percent_decode(string raw) → string {
     const u8 BYTE_PLUS = 43 # '+'
@@ -229,6 +247,7 @@ fn percent_decode(string raw) → string {
         }
     }
     if out.length() ≡ 0 then return ""
+    out ← scrub_control_bytes(out)
     let string fast ↤ out ⊥ ""
     if fast.length() ≻ 0 then return fast
     return sanitize_utf8_bytes(out)
@@ -407,6 +426,25 @@ describe "percent_decode and parse_form UTF-8" {
         assert (unsafe_form.get("ctrl") ⁇ "") ≡ "a?b"
         assert (unsafe_form.get("hex") ⁇ "") ≡ "%ZZ"
         assert (unsafe_form.get("ok") ⁇ "") ≡ "café"
+    }
+
+    test "scrubs literal control bytes in percent_decode and parse_form" {
+        assert percent_decode("a\tb") ≡ "a?b"
+        assert percent_decode("a\rb") ≡ "a?b"
+        assert percent_decode("a\nb") ≡ "a?b"
+        assert percent_decode("a\tb\rc\nd") ≡ "a?b?c?d"
+        assert percent_decode("a\u{7f}b") ≡ "a?b"
+        assert percent_decode("a\u{0}b\u{1f}c") ≡ "a?b?c"
+        assert percent_decode("a b") ≡ "a b"
+        assert percent_decode("café\t") ≡ "café?"
+
+        let map<string, string> literal_form ← parse_form("ctrl=a\tb\rc\nd&del=a\u{7f}b&ok=caf%C3%A9")
+        assert (literal_form.get("ctrl") ⁇ "") ≡ "a?b?c?d"
+        assert (literal_form.get("del") ⁇ "") ≡ "a?b"
+        assert (literal_form.get("ok") ⁇ "") ≡ "café"
+
+        let map<string, string> literal_key_form ← parse_form("a\nb=1")
+        assert (literal_key_form.get("a?b") ⁇ "") ≡ "1"
     }
 }
 
