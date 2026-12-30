@@ -33,19 +33,28 @@ fn render_from_json(string body) → void {
 
 @ answer 'list:loaded'
 fn on_loaded(string response) → void {
-    let list<string> parts ← response.split("\n")
+    let signed n ← response.length()
+    mut signed newline ← -1
 
-    if parts.length() ≺ 2 {
+    for exclusive n let i {
+        if newline ≡ -1 and (response.slice(i, i + 1) ⊥ "") ≡ "\n" {
+            newline ← i
+        }
+    }
+
+    if newline ≺ 0 {
         wasm.dom_text_set(".status", "error")
         return
     }
 
-    if parts[0] ≢ "200" {
-        wasm.dom_text_set(".status", "http §"(parts[0]))
+    let string status ← response.slice(0, newline) ⊥ ""
+
+    if status ≢ "200" {
+        wasm.dom_text_set(".status", "http §"(status))
         return
     }
 
-    render_from_json(parts[1])
+    render_from_json(response.slice(newline + 1, n) ⊥ "")
 }
 
 @ answer 'list:add'

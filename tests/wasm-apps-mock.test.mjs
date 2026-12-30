@@ -110,7 +110,11 @@ const ROOT = path.resolve(HERE, "..");
     },
   };
 
-  const payload = fs.readFileSync(path.join(ROOT, "apps/list-wasm/public/items.json"), "utf8");
+  const minified = fs.readFileSync(path.join(ROOT, "apps/list-wasm/public/items.json"), "utf8");
+  // Pretty-print so the body contains embedded newlines: regression coverage
+  // for list-wasm truncating the HTTP body at its first line after the status.
+  const payload = JSON.stringify(JSON.parse(minified), null, 2);
+  assert.ok(payload.split("\n").length > 2, "pretty payload must span multiple lines");
   const mockFetch = async () => ({ status: 200, text: async () => payload });
 
   const bytes = fs.readFileSync(path.join(ROOT, "apps/list-wasm/public/list.wasm"));
